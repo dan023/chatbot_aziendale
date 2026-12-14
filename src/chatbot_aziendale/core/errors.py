@@ -78,6 +78,18 @@ class UnprocessableError(AppError):
     code = "unprocessable"
 
 
+class RateLimitedError(AppError):
+    """NFR-SEC-006: troppe richieste. `Retry-After` dice dopo quanti secondi riprovare."""
+
+    status_code = 429
+    code = "rate_limited"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__("Troppe richieste: riprova tra qualche istante")
+        self.headers = {"Retry-After": str(retry_after_s)}
+        self.details = {"retry_after_s": retry_after_s}
+
+
 class ServiceUnavailableError(AppError):
     status_code = 503
     code = "service_unavailable"

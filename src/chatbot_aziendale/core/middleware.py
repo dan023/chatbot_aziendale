@@ -9,6 +9,7 @@ import uuid
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from chatbot_aziendale.core.logging import request_id_var
+from chatbot_aziendale.core.metrics import Metrics
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -38,9 +39,23 @@ async def _send_json_error(
     await send({"type": "http.response.body", "body": body, "more_body": False})
 
 
+def route_template(scope: Scope) -> str:
+    """Percorso con i parametri al posto dei valori (`/api/v1/documents/{document_id}`):
+    le etichette delle metriche restano poche. Ricavato da `path` e `path_params`, che
+    sono pubblici, perché con i router annidati di FastAPI `route.path` è relativo."""
+    if scope.get("route") is None:
+        return "unmatched"
+    by_value = {str(v): k for k, v in scope.get("path_params", {}).items()}
+    segments = scope["path"].split("/")
+    return "/".join(f"{{{by_value[s]}}}" if s in by_value else s for s in segments)
+
+
 class RequestIdMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
+    """Request ID, log di accesso e metriche HTTP per ogni richiesta (NFR-MNT-003/004)."""
+
+    def __init__(self, app: ASGIApp, metrics: Metrics | None = None) -> None:
         self.app = app
+        self.metrics = metrics
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -75,12 +90,18 @@ class RequestIdMiddleware:
         try:
             await self.app(scope, receive, send_wrapper)
         finally:
+            elapsed = time.perf_counter() - start
+            state = scope.get("state", {})
             logger.info(
                 "request",
                 extra={
                     "method": scope["method"],
                     "path": scope["path"],
                     "status": status_code,
-                    "duration_ms": round((time.perf_counter() - start) * 1000, 1),
+                    "duration_ms": round(elapsed * 1000, 1),
+                    "user_id": state.get("user_id"),
                 },
             )
+            if self.metrics is not None:
+                route = route_template(scope)
+                self.metrics.observe_request(scope["method"], route, status_code, elapsed)

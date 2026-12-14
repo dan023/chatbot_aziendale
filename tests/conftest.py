@@ -19,6 +19,8 @@ def settings(tmp_path: Path) -> Settings:
         storage_dir=tmp_path / "storage",
         ollama_model="fake-model",
         jwt_secret="test-secret-che-e-lungo-almeno-32-byte",
+        # Molti test fanno login e richieste ravvicinate: i limiti si verificano a parte
+        rate_limit_enabled=False,
     )
 
 

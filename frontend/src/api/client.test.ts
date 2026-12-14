@@ -18,6 +18,8 @@ describe("parseApiError (FR-API-004)", () => {
   it("produce un messaggio comprensibile quando il corpo non è JSON", () => {
     expect(parseApiError(502, null, "rid").message).toMatch(/non raggiungibile/);
     expect(parseApiError(403, "boh", null).message).toMatch(/permessi/);
+    // NFR-SEC-006: limite superato senza corpo JSON (es. da un proxy)
+    expect(parseApiError(429, null, null).message).toMatch(/Troppe richieste/);
   });
 });
 

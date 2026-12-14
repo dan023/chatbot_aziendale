@@ -1,16 +1,12 @@
 """Health check pubblico (FR-API-008, NFR-MNT-004): riporta solo stati, mai dettagli sensibili."""
 
-import asyncio
-import logging
 from typing import Literal
 
 from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
-from sqlalchemy import text
 
-from chatbot_aziendale.dependencies import LLMDep, SessionDep, StorageDep
-
-logger = logging.getLogger(__name__)
+from chatbot_aziendale.dependencies import LLMDep, SessionDep, SettingsDep, StorageDep
+from chatbot_aziendale.services import monitoring
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -20,6 +16,8 @@ CheckState = Literal["ok", "error"]
 class HealthChecks(BaseModel):
     database: CheckState
     storage: CheckState
+    index: CheckState
+    worker: CheckState
     ollama: CheckState
 
 
@@ -28,32 +26,26 @@ class HealthResponse(BaseModel):
     checks: HealthChecks
 
 
-async def _check_database(session: SessionDep) -> CheckState:
-    try:
-        async with asyncio.timeout(3):
-            await session.execute(text("SELECT 1"))
-    except Exception as exc:
-        logger.warning("health_database_failed", extra={"error": type(exc).__name__})
-        return "error"
-    return "ok"
-
-
-@router.get("")
+@router.get("", responses={503: {"description": "Database o storage non funzionanti"}})
 async def health(
-    response: Response, session: SessionDep, storage: StorageDep, llm: LLMDep
+    response: Response,
+    session: SessionDep,
+    storage: StorageDep,
+    llm: LLMDep,
+    settings: SettingsDep,
 ) -> HealthResponse:
-    """`ok`: tutto funziona. `degraded`: API usabili ma chat AI non disponibile.
-    `error` (HTTP 503): database o storage non funzionanti."""
-    checks = HealthChecks(
-        database=await _check_database(session),
-        storage="ok" if storage.is_writable() else "error",
-        ollama="ok" if (await llm.status()).ready else "error",
-    )
-    if checks.database == "error" or checks.storage == "error":
+    """- `ok`: tutto funziona.
+    - `degraded`: documenti consultabili, ma chat AI (`ollama`, `index`) o indicizzazione
+      (`worker`: nessun worker attivo) non disponibili.
+    - `error` (HTTP 503): database o storage non funzionanti."""
+    state = await monitoring.health(session, storage, llm, settings)
+    if state.critical_failure:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        overall = "error"
-    elif checks.ollama == "error":
-        overall = "degraded"
-    else:
-        overall = "ok"
-    return HealthResponse(status=overall, checks=checks)
+    checks = {name: "ok" if ok else "error" for name, ok in state.checks.items()}
+    return HealthResponse.model_validate({"status": state.status, "checks": checks})
+
+
+@router.get("/live")
+async def live() -> dict[str, str]:
+    """Il processo API risponde (senza controllare le dipendenze): per pm2 o un orchestratore."""
+    return {"status": "ok"}

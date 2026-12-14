@@ -13,6 +13,7 @@ from chatbot_aziendale.dependencies import (
     SessionDep,
     SettingsDep,
     StorageDep,
+    UploadRateLimit,
 )
 from chatbot_aziendale.models.user import Role
 from chatbot_aziendale.schemas.common import Page
@@ -34,11 +35,13 @@ _MAX_REQUEST_BYTES = get_settings().max_upload_bytes + 1_048_576
     "",
     status_code=status.HTTP_201_CREATED,
     max_body_size=_MAX_REQUEST_BYTES,
+    dependencies=[UploadRateLimit],
     responses={
         409: {"description": "Documento duplicato (stesso contenuto)"},
         413: {"description": "File troppo grande"},
         415: {"description": "Formato non supportato"},
         422: {"description": "File danneggiato o metadati non validi"},
+        429: {"description": "Troppi caricamenti ravvicinati"},
     },
 )
 async def upload_document(

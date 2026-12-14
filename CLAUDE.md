@@ -27,7 +27,8 @@ Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
 | LLM | Ollama via API HTTP (`httpx`): `/api/tags` per l'health check e la disponibilità del modello, `/api/chat` con streaming |
 | Auth | JWT (`pyjwt`) + `pwdlib[argon2]`; ruoli `user` / `admin` |
 | Config | `pydantic-settings`, variabili da `.env` (mai committato; tenere aggiornato `.env.example`) |
-| Rate limiting | `slowapi` (upload e chat in particolare) |
+| Rate limiting | `limits` (il motore di slowapi) via dipendenze FastAPI: default per IP, login per IP, upload e chat per utente |
+| Metriche | `prometheus-client`, registro per istanza dell'app, `/api/v1/metrics` (admin o `METRICS_TOKEN`) |
 | Logging | JSON strutturato con request/correlation ID (middleware) |
 | Frontend | React 19 + TypeScript + Vite + **PrimeReact 10** (MIT) + react-router 7 in `frontend/` |
 | Processi | **pm2** tramite `ecosystem.config.cjs`: `api`, `worker`, `frontend` |
@@ -93,6 +94,17 @@ ecosystem.config.cjs # pm2
 - `httpx.ASGITransport` bufferizza l'intera risposta: per verificare lo streaming reale serve un server uvicorn vero.
 - pm2 (`ecosystem.config.cjs`): `interpreter: "none"` con `uv run --no-sync`; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
 - Guida utente all'avvio: `docs/AVVIO.md` — aggiornarla quando cambiano comandi, variabili o processi.
+- Osservabilità:
+  - `services/monitoring.py` contiene i controlli usati sia da `/health` sia da `/metrics`. Gli stati che vivono nel DB (documenti per stato, coda, worker) si leggono al momento della richiesta, così valgono anche per il worker, che è un processo separato.
+  - Ogni worker scrive un battito in `worker_heartbeats` ogni `WORKER_HEARTBEAT_INTERVAL_S` e cancella la propria riga alla chiusura. Si considera attivo se l'ultimo battito è più recente di `WORKER_HEARTBEAT_TIMEOUT_S`, misurato con l'orologio del DB.
+  - `RequestIdMiddleware` scrive anche il log di accesso (con `user_id`) e le metriche HTTP. L'etichetta `route` è il modello della rotta, ricavato da `path` + `path_params`: con i router annidati di FastAPI `route.path` è relativo.
+  - Nel lifespan, `app.state.llm` viene avvolto da `InstrumentedLLMClient`, che produce il log `llm_call` e le metriche LLM. Nei test, il fake è raggiungibile come `app.state.llm.inner`.
+  - Il worker imposta `request_id_var` a `index-<id>-<tentativo>` per ogni job.
+- Rate limiting:
+  - Dipendenze `DefaultRateLimit`, `LoginRateLimit`, `UploadRateLimit`, `ChatRateLimit` in `dependencies.py`. Superare un limite produce `RateLimitedError`: 429 con `Retry-After`.
+  - Il limite di default si applica in `routers/__init__.py` a tutti i router tranne health e metriche.
+  - Nei test è disattivato (`rate_limit_enabled=False` nella fixture `settings`); `tests/integration/test_rate_limit.py` lo riattiva sovrascrivendo `int_settings`.
+  - Il proxy Vite usa `xfwd: true`, così uvicorn riceve l'IP reale da `X-Forwarded-For`, di cui si fida solo da `127.0.0.1`.
 - Ricerca (`services/search.py`): radici della domanda in **OR** (non `websearch_to_tsquery`, che richiede tutte le parole), ranking `ts_rank_cd`, solo documenti `ready`. Config full-text `italian` fissata nella colonna calcolata: cambiarla richiede una migrazione.
 
 ### Convenzioni frontend
@@ -145,7 +157,7 @@ uv run alembic upgrade head
 ollama pull <modello>        # poi impostare OLLAMA_MODEL nel .env
 ```
 
-Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `STORAGE_DIR`, `MAX_UPLOAD_MB` (50), `OLLAMA_BASE_URL` (`http://localhost:11434`), `OLLAMA_MODEL`, `OLLAMA_TEMPERATURE`, `OLLAMA_NUM_CTX`, `OLLAMA_TIMEOUT_S`, `RAG_TOP_K`, `RAG_MIN_SCORE`, `PAGE_MAX_LIMIT`, `DOCS_ENABLED`.
+Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `STORAGE_DIR`, `MAX_UPLOAD_MB` (50), `OLLAMA_BASE_URL` (`http://localhost:11434`), `OLLAMA_MODEL`, `OLLAMA_TEMPERATURE`, `OLLAMA_NUM_CTX`, `OLLAMA_TIMEOUT_S`, `RAG_TOP_K`, `RAG_MIN_SCORE`, `PAGE_MAX_LIMIT`, `DOCS_ENABLED`, `RATE_LIMIT_*`, `METRICS_TOKEN`, `WORKER_HEARTBEAT_*`.
 
 ## Test
 
@@ -179,4 +191,4 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 6. ✅ `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
 7. ✅ `chore/pm2` — `ecosystem.config.cjs`
 8. ✅ `feature/frontend` — login, documenti, upload, dettaglio, categorie, chat
-9. `chore/observability` — log strutturati, metriche, health check estesi, rate limiting
+9. ✅ `chore/observability` — log strutturati, metriche, health check estesi, rate limiting

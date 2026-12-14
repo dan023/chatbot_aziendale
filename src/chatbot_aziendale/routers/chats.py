@@ -10,6 +10,7 @@ from fastapi.sse import EventSourceResponse, format_sse_event
 
 from chatbot_aziendale.core.errors import AppError
 from chatbot_aziendale.dependencies import (
+    ChatRateLimit,
     CurrentUserDep,
     LLMDep,
     PaginationDep,
@@ -97,11 +98,13 @@ async def delete_conversation(
 @router.post(
     "/{chat_id}/messages",
     response_model=AskResponse,
+    dependencies=[ChatRateLimit],
     responses={
         200: {
             "description": "Risposta completa (JSON) oppure flusso SSE con `?stream=true`",
             "content": {"text/event-stream": {}},
         },
+        429: {"description": "Troppe domande ravvicinate"},
         502: {"description": "Errore del servizio AI"},
         503: {"description": "Servizio AI o modello non disponibile"},
         504: {"description": "Il servizio AI non ha risposto in tempo"},

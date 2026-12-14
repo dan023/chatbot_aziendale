@@ -65,6 +65,8 @@ Le altre variabili hanno valori predefiniti adatti allo sviluppo e sono commenta
 | `OLLAMA_THINK` | `false` | con `true` qwen3.5 "ragiona" prima di rispondere: molto più lento |
 | `OLLAMA_KEEP_ALIVE` | `30m` | per quanto Ollama tiene il modello in memoria dopo l'ultimo uso |
 | `RAG_TOP_K` | `6` | frammenti di documento forniti al modello per ogni domanda |
+| `RATE_LIMIT_LOGIN` / `_UPLOAD` / `_CHAT` | `10/minute` / `20/minute` / `10/minute` | richieste consentite per IP (login) o per utente; vedi §12 |
+| `METRICS_TOKEN` | vuoto | token per far leggere le metriche a Prometheus senza login (almeno 32 caratteri); vedi §12 |
 
 > `.env` contiene segreti: non va mai committato (è già in `.gitignore`).
 
@@ -194,7 +196,11 @@ curl http://localhost:8000/api/v1/health
 | :--- | :--- |
 | `"status": "ok"` | tutto funziona |
 | `"status": "degraded"`, `"ollama": "error"` | API e documenti funzionano, la chat no: Ollama spento o `OLLAMA_MODEL` errato |
+| `"status": "degraded"`, `"worker": "error"` | nessun worker attivo da più di `WORKER_HEARTBEAT_TIMEOUT_S` (60 s): i nuovi documenti restano in `uploaded` |
+| `"status": "degraded"`, `"index": "error"` | l'indice testuale non risponde (di solito migrazioni non applicate): la chat non trova fonti |
 | HTTP 503, `"status": "error"` | database o cartella di storage non disponibili |
+
+`/api/v1/health/live` risponde sempre `ok` finché il processo API è in piedi, senza controllare database e Ollama.
 
 ---
 
@@ -276,7 +282,75 @@ I test **non usano mai il vero Ollama**: il modello è sostituito da un finto cl
 
 ---
 
-## 12. Risoluzione dei problemi
+## 12. Monitoraggio: log, metriche e limiti
+
+### Log
+
+Ogni processo scrive su stdout una riga JSON per evento: con pm2 finiscono in `logs/<processo>.out.log`. Campi sempre presenti: `ts`, `level`, `component`, `msg`, `request_id`. Nei log non finiscono mai password, token o testo dei documenti: della chat si registrano solo modello, tempi e dimensioni.
+
+Ogni risposta dell'API ha l'header `X-Request-ID`, mostrato anche nei messaggi di errore dell'interfaccia ("Codice richiesta: ..."). Per seguire una richiesta:
+
+```bash
+grep '"request_id": "<codice>"' logs/api.out.log
+```
+
+Si trovano, nell'ordine, la chiamata a Ollama, l'evento `llm_call` (modello, `first_token_ms`, `duration_ms`, esito), `chat_answer` e la riga `request` (metodo, percorso, stato, durata, utente).
+
+Ogni indicizzazione ha un proprio ID: `index-`, poi i primi 12 caratteri dell'ID del documento senza trattini, poi il numero del tentativo. Per capire perché un documento è in `error`:
+
+```bash
+# documento 3e0ba4a1-f552-434d-8203-2bbcb103b776
+grep 'index-3e0ba4a1f552' logs/worker.out.log
+```
+
+### Metriche
+
+`GET /api/v1/metrics` restituisce le metriche in formato Prometheus. Può leggerle un utente admin con il suo token oppure, senza login, chi presenta `METRICS_TOKEN`:
+
+```bash
+curl -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:8000/api/v1/metrics
+```
+
+Configurazione per Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: chatbot
+    metrics_path: /api/v1/metrics
+    authorization: { credentials: "<METRICS_TOKEN>" }
+    static_configs: [{ targets: ["localhost:8000"] }]
+```
+
+| Metrica | Contenuto |
+| :--- | :--- |
+| `chatbot_component_up{component}` | 1 se funziona: `database`, `storage`, `index`, `worker`, `ollama` |
+| `chatbot_http_requests_total`, `chatbot_http_request_duration_seconds` | richieste per metodo, rotta e stato; durata (NFR-PERF-001: 95° percentile < 2 s) |
+| `chatbot_llm_requests_total{outcome}` | generazioni per esito: `complete`, `interrupted`, `llm_timeout`, ... |
+| `chatbot_llm_first_token_seconds` | attesa della prima parola (NFR-PERF-004: entro 10 s) |
+| `chatbot_documents{status}`, `chatbot_indexing_queue_oldest_seconds` | documenti per stato e da quanto aspetta il più vecchio in coda |
+| `chatbot_workers_alive`, `chatbot_worker_jobs{outcome}` | worker attivi e job completati o falliti dal loro avvio |
+| `chatbot_index_chunks` | frammenti interrogabili |
+| `chatbot_storage_documents_bytes`, `chatbot_storage_free_bytes` | spazio occupato dai documenti e spazio libero sul disco |
+| `chatbot_rate_limited_total{scope}` | richieste respinte dai limiti |
+
+### Limiti di richieste
+
+Oltre il limite l'API risponde **429** `rate_limited`, con l'header `Retry-After` (secondi da attendere).
+
+| Variabile | Default | Conta per |
+| :--- | :--- | :--- |
+| `RATE_LIMIT_DEFAULT` | `300/minute` | indirizzo IP, su tutte le API tranne health e metriche |
+| `RATE_LIMIT_LOGIN` | `10/minute` | indirizzo IP |
+| `RATE_LIMIT_UPLOAD` | `20/minute` | utente |
+| `RATE_LIMIT_CHAT` | `10/minute` | utente, domande alla chat |
+
+- I contatori stanno in memoria nel processo API (`RATE_LIMIT_STORAGE_URI=memory://`): si azzerano al riavvio. Con più processi API serve un Redis condiviso (`redis://host:6379`).
+- Dietro il proxy di Vite l'IP del browser arriva in `X-Forwarded-For`. Uvicorn lo accetta solo dai proxy elencati in `FORWARDED_ALLOW_IPS`, che di default contiene solo `127.0.0.1`. Con un reverse proxy su un'altra macchina va aggiunto il suo indirizzo, altrimenti tutti gli utenti condividono il limite del proxy.
+- Per disattivarli, ad esempio in un collaudo di carico: `RATE_LIMIT_ENABLED=false`.
+
+---
+
+## 13. Risoluzione dei problemi
 
 | Sintomo | Causa probabile e soluzione |
 | :--- | :--- |
@@ -286,7 +360,10 @@ I test **non usano mai il vero Ollama**: il modello è sostituito da un finto cl
 | Health `degraded`, chat risponde 503 `llm_model_missing` | `OLLAMA_MODEL` non coincide con `ollama list` (attenzione al suffisso, es. `:latest`) |
 | Chat risponde 503 `llm_unavailable` | Ollama non è in esecuzione: `ollama serve` o avviare il servizio |
 | Chat risponde 504 `llm_timeout` | modello in caricamento o macchina sotto carico; riprovare. Si può alzare `OLLAMA_LOAD_TIMEOUT_S` |
-| Documento fermo in `uploaded` | il worker non è avviato (§7): `pm2 status` oppure il terminale 2 |
+| Documento fermo in `uploaded`, health con `"worker": "error"` | il worker non è avviato (§7): `pm2 status` oppure il terminale 2 |
+| 429 `rate_limited` ("Troppe richieste") | superato un limite (§12): attendere i secondi indicati da `Retry-After`, oppure alzare la variabile `RATE_LIMIT_*` corrispondente |
+| Tutti gli utenti ricevono 429 insieme | i limiti per IP vedono solo l'indirizzo del proxy: configurare `FORWARDED_ALLOW_IPS` (§12) |
+| `/api/v1/metrics` risponde 401 o 403 | serve il token di un admin oppure `METRICS_TOKEN` |
 | La pagina web è bianca o dice che il server non è raggiungibile | l'API non è avviata (`pm2 status`), oppure il frontend punta a un altro indirizzo (`API_URL`) |
 | Il frontend non parte: `Port 5173 is already in use` | c'è già un `npm run dev` attivo: fermarlo, poi `pm2 restart frontend` |
 | `pm2 status` mostra `errored` o tanti riavvii (↺) | leggere `pm2 logs <nome> --lines 50` o `logs/<nome>.err.log`: di solito `.env` incompleto, database spento o dipendenze non installate (`uv sync`) |
