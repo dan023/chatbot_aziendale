@@ -91,6 +91,7 @@ ecosystem.config.cjs # pm2
 - Chat (`services/chat.py`): `prepare` valida (errori 4xx normali), `run` è un generatore di eventi usato sia per SSE (`?stream=true`) sia per la risposta JSON. La domanda si salva per prima; senza fonti non si chiama Ollama (`no_sources`); errori LLM → messaggio `error` con `error_code` e HTTP 502/503/504, conversazione integra. Ricerca con la sola domanda, poi con la precedente solo se la domanda è breve (≤ `FOLLOW_UP_MAX_TERMS` termini) e non ha trovato nulla.
 - SSE: restituendo `EventSourceResponse(generatore)` a mano bisogna produrre byte con `fastapi.sse.format_sse_event`; gli oggetti `ServerSentEvent` vengono serializzati solo se l'endpoint stesso è il generatore.
 - `httpx.ASGITransport` bufferizza l'intera risposta: per verificare lo streaming reale serve un server uvicorn vero.
+- pm2 (`ecosystem.config.cjs`): `interpreter: "none"` con `uv run --no-sync`; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
 - Guida utente all'avvio: `docs/AVVIO.md` — aggiornarla quando cambiano comandi, variabili o processi.
 - Ricerca (`services/search.py`): radici della domanda in **OR** (non `websearch_to_tsquery`, che richiede tutte le parole), ranking `ts_rank_cd`, solo documenti `ready`. Config full-text `italian` fissata nella colonna calcolata: cambiarla richiede una migrazione.
 
@@ -168,6 +169,6 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 4. ✅ `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
 5. ✅ `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
 6. ✅ `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
-7. `chore/pm2` — `ecosystem.config.cjs`
+7. ✅ `chore/pm2` — `ecosystem.config.cjs`
 8. `feature/frontend-*` — login, documenti, categorie, chat
 9. `chore/observability` — log strutturati, metriche, health check estesi, rate limiting
