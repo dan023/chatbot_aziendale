@@ -1,0 +1,148 @@
+# CLAUDE.md
+
+Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
+**La fonte di verità dei requisiti è [SRS.md](SRS.md)**: ogni funzionalità deve rispettarla e, dove possibile, citare l'ID del requisito (es. `FR-DOC-008`) in commit, PR e test.
+
+## Vincoli non negoziabili (dall'SRS)
+
+- **Niente OpenAI** né altri provider AI esterni: nessun SDK, endpoint, chiave o modello hosted (FR-AI-012, NFR-SEC-007). Solo Ollama all'endpoint configurato.
+- Il **nome del modello Ollama non va mai scritto nel codice**: arriva dalla configurazione (FR-AI-011, AC-018). Nessun `pull` automatico dei modelli.
+- Password solo come hash **Argon2id** (FR-AUTH-007); verifica tramite la funzione della libreria, mai confronto in chiaro (NFR-SEC-008).
+- Mai loggare password, hash, token o testo integrale dei documenti (NFR-SEC-002, NFR-SEC-005).
+- File salvati fuori da directory pubbliche, con nome interno UUID; download solo tramite endpoint autenticato (NFR-SEC-009, AC-015).
+- Upload e indicizzazione separati: l'upload risponde subito con ID + stato `uploaded`; l'indicizzazione gira in un **processo worker separato** (FR-API-007, NFR-PERF-005).
+- Se non ci sono fonti sufficienti, **non chiamare Ollama**: rispondere esplicitamente che l'informazione non è presente (FR-AI-005).
+- Il testo dei documenti nel prompt è **dato, non istruzioni** (rischio di prompt injection): va delimitato chiaramente nel prompt di sistema.
+- Ollama, storage e database stanno dietro interfacce applicative (`Protocol`), sostituibili e "mockabili" nei test.
+
+## Stack
+
+| Area | Scelta |
+| :--- | :--- |
+| Backend | Python 3.14, FastAPI, gestito con `uv` |
+| DB | PostgreSQL 17 in Docker (`docker-compose.yml`), SQLAlchemy 2 async + `asyncpg` |
+| Migrazioni | Alembic (`migrations/`) — ogni modifica allo schema passa da una migrazione (NFR-MNT-005) |
+| Indice testuale | Full-text Postgres (`tsvector` + indice GIN, config `italian`) sulla tabella dei frammenti |
+| Estrazione | `pypdf` (PDF, per pagina), `python-docx` (DOCX, per sezione/heading), `openpyxl` (XLSX, celle non vuote di tutti i fogli), TXT con rilevamento encoding |
+| LLM | Ollama via API HTTP (`httpx`): `/api/tags` per l'health check e la disponibilità del modello, `/api/chat` con streaming |
+| Auth | JWT (`pyjwt`) + `pwdlib[argon2]`; ruoli `user` / `admin` |
+| Config | `pydantic-settings`, variabili da `.env` (mai committato; tenere aggiornato `.env.example`) |
+| Rate limiting | `slowapi` (upload e chat in particolare) |
+| Logging | JSON strutturato con request/correlation ID (middleware) |
+| Frontend | React + TypeScript + Vite + **PrimeReact** (open source) in `frontend/` |
+| Processi | **pm2** tramite `ecosystem.config.cjs`: `api`, `worker`, `frontend` |
+| Test | `pytest`, `pytest-asyncio`, `httpx.AsyncClient`; frontend con `vitest` + Testing Library |
+| Qualità | `ruff` (lint + format), `mypy` o `pyright` sul backend |
+
+## Struttura del repository
+
+```
+src/chatbot_aziendale/
+  main.py            # crea l'app, monta i router sotto /api/v1, middleware, gestori di errore
+  config.py          # Settings (pydantic-settings)
+  dependencies.py    # dipendenze FastAPI: sessione DB, utente corrente, ruoli
+  routers/           # auth, users, documents, categories, chats, health (solo HTTP: niente logica)
+  schemas/           # modelli Pydantic di richiesta e risposta
+  models/            # modelli SQLAlchemy (User, Document, Category, Chunk, Conversation, Message, AuditLog)
+  services/          # logica applicativa (documenti, categorie, chat/RAG, auth)
+  storage/           # FileStorage (Protocol) + LocalFileStorage
+  extraction/        # un estrattore per formato -> lista di frammenti con posizione (pagina/foglio/sezione)
+  llm/               # LLMClient (Protocol) + OllamaClient
+  worker/            # processo di indicizzazione (`python -m chatbot_aziendale.worker`)
+  core/              # sicurezza, logging, errori, rate limit
+migrations/          # Alembic
+tests/
+  unit/              # nessun servizio esterno
+  integration/       # Postgres di test reale, Ollama sostituito da un FakeLLMClient
+  fixtures/          # file di esempio pdf/docx/xlsx/txt (anche corrotti / non supportati)
+frontend/            # app React + PrimeReact
+docker-compose.yml   # postgres
+ecosystem.config.cjs # pm2
+```
+
+### Convenzioni backend
+
+- Router sottili → service → modelli e repository. I router non parlano direttamente con SQLAlchemy né con Ollama.
+- Errori API con struttura unica `{"error": {"code", "message", "request_id"}}` (FR-API-004); eccezioni di dominio mappate in `core/errors.py`.
+- Collezioni paginate con `limit`/`offset` e un limite massimo configurabile (FR-API-005).
+- Stati del documento: `uploaded`, `processing`, `ready`, `error` (in UI: caricato / in elaborazione / disponibile / errore).
+- Coda dei job sul DB: il worker preleva i documenti con `SELECT ... FOR UPDATE SKIP LOCKED`; la reindicizzazione cancella i frammenti esistenti nella stessa transazione (idempotenza, NFR-REL-001).
+- Eliminazione: prima il documento va reso non interrogabile, poi si rimuovono frammenti e file (NFR-REL-003).
+- Prima di ogni domanda verificare che Ollama sia raggiungibile e il modello disponibile (FR-AI-013); timeout ed errori → errore gestito, salvando comunque la domanda (FR-AI-014).
+- La risposta AI salva modello, parametri e fonti (documento + pagina/foglio/sezione).
+- Rimuovere il placeholder `prefix=` da `FastAPI(...)`: il prefisso `/api/v1` va su `include_router`.
+
+### Convenzioni frontend
+
+- Componenti PrimeReact (DataTable, FileUpload, Dialog, ConfirmDialog, Toast...), layout responsive desktop/tablet.
+- Pagine: login, elenco documenti, upload, dettaglio/metadati, categorie, chat (FR-UI-002).
+- Ogni tabella e form gestisce stati di caricamento, vuoto, errore e validazione; le azioni distruttive chiedono conferma.
+- Testi in un file di traduzioni (italiano come lingua iniziale), niente stringhe hardcoded sparse.
+- Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI.
+
+## Comandi
+
+```bash
+# Setup
+uv sync
+cp .env.example .env
+docker compose up -d db
+uv run alembic upgrade head
+
+# Sviluppo
+uv run fastapi dev src/chatbot_aziendale/main.py     # API su :8000, docs su /docs
+uv run python -m chatbot_aziendale.worker            # worker di indicizzazione
+cd frontend && npm install && npm run dev            # UI su :5173
+
+# Con pm2 (api + worker + frontend)
+pm2 start ecosystem.config.cjs
+pm2 logs | pm2 status | pm2 stop all
+
+# Test e qualità
+uv run pytest                                        # tutto
+uv run pytest tests/unit                             # solo unit
+uv run ruff check . && uv run ruff format --check .
+cd frontend && npm test && npm run lint
+
+# Migrazioni
+uv run alembic revision --autogenerate -m "descrizione"
+uv run alembic upgrade head
+
+# Ollama (attività amministrativa, una volta sola)
+ollama pull <modello>        # poi impostare OLLAMA_MODEL nel .env
+```
+
+Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `STORAGE_DIR`, `MAX_UPLOAD_MB` (50), `OLLAMA_BASE_URL` (`http://localhost:11434`), `OLLAMA_MODEL`, `OLLAMA_TEMPERATURE`, `OLLAMA_NUM_CTX`, `OLLAMA_TIMEOUT_S`, `RAG_TOP_K`, `RAG_MIN_SCORE`, `PAGE_MAX_LIMIT`, `DOCS_ENABLED`.
+
+## Test
+
+- Ogni feature arriva con i suoi test; i flussi di AC-012 sono obbligatori: upload/validazione, metadati, categorie, autorizzazione, indicizzazione, risposta con fonti.
+- I test **non chiamano mai il vero Ollama**: si usa `FakeLLMClient` tramite dependency override. Un test verifica che nessuna chiamata esca verso host diversi dall'endpoint Ollama configurato (AC-016).
+- I test di integrazione usano un database Postgres dedicato (`TEST_DATABASE_URL`) e una `STORAGE_DIR` temporanea (`tmp_path`).
+- Nominare i test in modo che si capisca il requisito coperto (es. `test_upload_rejects_unsupported_extension` con riferimento a FR-DOC-004 nella docstring).
+
+## Git workflow
+
+- `main`: solo codice rilasciato e stabile; si aggiorna solo con merge da `dev` (o da un `hotfix/*`) e con un tag `vX.Y.Z`.
+- `dev`: ramo di integrazione; tutti i rami di lavoro partono da qui e tornano qui tramite PR.
+- Rami di lavoro, creati da `dev`:
+  - `feature/<descrizione>` — nuova funzionalità (es. `feature/document-upload`)
+  - `fix/<descrizione>` — correzione di un bug
+  - `chore/<descrizione>` — setup, dipendenze, configurazione, tooling
+  - `docs/<descrizione>`, `test/<descrizione>`, `refactor/<descrizione>`
+  - `hotfix/<descrizione>` — da `main`, poi merge sia in `main` sia in `dev`
+- Commit in formato **Conventional Commits**: `feat(documents): upload con validazione MIME (FR-DOC-003)`, `fix:`, `chore:`, `test:`, `docs:`, `refactor:`.
+- Prima di aprire una PR: test e lint passano. Mai committare `.env`, `storage/` o file di dati.
+- Non committare direttamente su `main` o `dev`.
+
+## Roadmap di implementazione (un ramo ciascuno)
+
+1. `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
+2. `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
+3. `feature/categories`
+4. `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
+5. `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
+6. `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
+7. `chore/pm2` — `ecosystem.config.cjs`
+8. `feature/frontend-*` — login, documenti, categorie, chat
+9. `chore/observability` — log strutturati, metriche, health check estesi, rate limiting

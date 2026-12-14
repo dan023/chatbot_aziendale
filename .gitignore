@@ -8,3 +8,23 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Other files
+.env
+.env.*
+!.env.example
+
+# App data
+storage/
+logs/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+frontend/dist/
