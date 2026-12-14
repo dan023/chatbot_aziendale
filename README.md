@@ -9,6 +9,8 @@ Gestione documentale aziendale con chat AI basata sui documenti caricati, esegui
 - Ollama con almeno un modello installato
 - Node.js e pm2 (per frontend e gestione processi)
 
+**Guida completa all'avvio, al primo utilizzo e alla risoluzione dei problemi: [docs/AVVIO.md](docs/AVVIO.md).**
+
 ## Avvio rapido
 
 ```bash
@@ -16,7 +18,9 @@ uv sync
 cp .env.example .env          # impostare almeno JWT_SECRET e OLLAMA_MODEL
 docker compose up -d db
 uv run alembic upgrade head
-uv run fastapi dev
+uv run python -m chatbot_aziendale.cli create-admin --username admin
+uv run fastapi dev                            # terminale 1: API
+uv run python -m chatbot_aziendale.worker     # terminale 2: indicizzazione
 ```
 
 - API: http://localhost:8000/api/v1
