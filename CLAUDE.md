@@ -70,7 +70,9 @@ ecosystem.config.cjs # pm2
 - Eliminazione: prima il documento va reso non interrogabile, poi si rimuovono frammenti e file (NFR-REL-003).
 - Prima di ogni domanda verificare che Ollama sia raggiungibile e il modello disponibile (FR-AI-013); timeout ed errori → errore gestito, salvando comunque la domanda (FR-AI-014).
 - La risposta AI salva modello, parametri e fonti (documento + pagina/foglio/sezione).
-- Rimuovere il placeholder `prefix=` da `FastAPI(...)`: il prefisso `/api/v1` va su `include_router`.
+- Ogni nuovo router si registra in `routers/__init__.py` su `api_router` (che ha già il prefisso `/api/v1`); prefisso e tag della risorsa si dichiarano sull'`APIRouter`.
+- Le risorse condivise (`db`, `llm`, `storage`) si creano nel lifespan di `create_app()` su `app.state` e si usano tramite le dipendenze `SessionDep`, `LLMDep`, `StorageDep`.
+- Ogni nuovo modello va importato in `models/__init__.py`, altrimenti Alembic non lo vede.
 
 ### Convenzioni frontend
 
@@ -90,7 +92,7 @@ docker compose up -d db
 uv run alembic upgrade head
 
 # Sviluppo
-uv run fastapi dev src/chatbot_aziendale/main.py     # API su :8000, docs su /docs
+uv run fastapi dev                                   # API su :8000, docs su /api/v1/docs
 uv run python -m chatbot_aziendale.worker            # worker di indicizzazione
 cd frontend && npm install && npm run dev            # UI su :5173
 
@@ -99,8 +101,9 @@ pm2 start ecosystem.config.cjs
 pm2 logs | pm2 status | pm2 stop all
 
 # Test e qualità
-uv run pytest                                        # tutto
+uv run pytest                                        # tutto (integration saltati se Postgres è giù)
 uv run pytest tests/unit                             # solo unit
+REQUIRE_DB=1 uv run pytest                           # fallisce invece di saltare se manca il DB
 uv run ruff check . && uv run ruff format --check .
 cd frontend && npm test && npm run lint
 
@@ -118,7 +121,8 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 
 - Ogni feature arriva con i suoi test; i flussi di AC-012 sono obbligatori: upload/validazione, metadati, categorie, autorizzazione, indicizzazione, risposta con fonti.
 - I test **non chiamano mai il vero Ollama**: si usa `FakeLLMClient` tramite dependency override. Un test verifica che nessuna chiamata esca verso host diversi dall'endpoint Ollama configurato (AC-016).
-- I test di integrazione usano un database Postgres dedicato (`TEST_DATABASE_URL`) e una `STORAGE_DIR` temporanea (`tmp_path`).
+- I test di integrazione usano un database Postgres dedicato (`TEST_DATABASE_URL`, database `chatbot_test` creato da `docker/postgres/init/`) e una `STORAGE_DIR` temporanea (`tmp_path`). La fixture `migrated_engine` applica le migrazioni da zero.
+- Fake condivisi in `tests/fakes.py` (`FakeLLMClient`, `FakeDatabase`); la fixture `make_app` crea l'app con risorse finte su `app.state`.
 - Nominare i test in modo che si capisca il requisito coperto (es. `test_upload_rejects_unsupported_extension` con riferimento a FR-DOC-004 nella docstring).
 
 ## Git workflow
@@ -137,7 +141,7 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 
 ## Roadmap di implementazione (un ramo ciascuno)
 
-1. `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
+1. ✅ `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
 2. `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
 3. `feature/categories`
 4. `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
