@@ -53,6 +53,12 @@ def test_prod_requires_real_jwt_secret() -> None:
     Settings(_env_file=None, app_env="prod", jwt_secret="x" * 48)
 
 
+@pytest.mark.parametrize("env", ["dev", "test", "prod"])
+def test_empty_jwt_secret_rejected_everywhere(env: str) -> None:
+    with pytest.raises(ValidationError, match="JWT_SECRET"):
+        Settings(_env_file=None, app_env=env, jwt_secret="  ")
+
+
 def test_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC-018: cambiare il modello è solo configurazione."""
     monkeypatch.setenv("OLLAMA_MODEL", "qwen2.5:7b")

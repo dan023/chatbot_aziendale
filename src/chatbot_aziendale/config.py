@@ -57,10 +57,19 @@ class Settings(BaseSettings):
     # RAG
     rag_top_k: int = Field(default=6, gt=0)
     rag_min_score: float = Field(default=0.0, ge=0)
+    rag_max_context_chars: int = Field(default=12_000, ge=1000)
+    # Coppie domanda/risposta precedenti inviate al modello come cronologia
+    chat_history_turns: int = Field(default=4, ge=0)
+    chat_max_question_chars: int = Field(default=4000, gt=0)
 
     @model_validator(mode="after")
     def _check_prod_secrets(self) -> Settings:
         secret = self.jwt_secret.get_secret_value()
+        if not secret.strip():
+            raise ValueError(
+                "JWT_SECRET è vuoto: generane uno con "
+                '`python -c "import secrets; print(secrets.token_urlsafe(48))"`'
+            )
         if self.app_env == "prod" and (secret == "change-me" or len(secret) < 32):  # noqa: S105
             raise ValueError("In produzione JWT_SECRET deve avere almeno 32 caratteri")
         return self

@@ -91,11 +91,19 @@ def int_settings(settings: Settings, test_db_url: str) -> Settings:
 
 
 @pytest.fixture
-async def api(int_settings: Settings, db_session: AsyncSession) -> AsyncIterator[httpx.AsyncClient]:
+def fake_llm() -> FakeLLMClient:
+    """Il "modello" usato dall'app nei test: configurabile da ogni test."""
+    return FakeLLMClient()
+
+
+@pytest.fixture
+async def api(
+    int_settings: Settings, db_session: AsyncSession, fake_llm: FakeLLMClient
+) -> AsyncIterator[httpx.AsyncClient]:
     """Client HTTP sull'app reale (DB reale, Ollama finto), nello stesso event loop dei test."""
     app = create_app(int_settings)
     app.state.db = Database(int_settings)
-    app.state.llm = FakeLLMClient()
+    app.state.llm = fake_llm
     app.state.storage = LocalFileStorage(int_settings.storage_dir)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
