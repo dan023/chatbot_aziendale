@@ -10,8 +10,7 @@ Componenti:
 | **API** (FastAPI) | REST su `/api/v1`, documentazione interattiva | processo Python |
 | **Worker** | estrae il testo dai documenti caricati e li indicizza | processo Python separato |
 | **Ollama** | esegue il modello linguistico locale | servizio sulla macchina |
-
-> Il **frontend** React/PrimeReact è il prossimo passo della roadmap: questa guida verrà aggiornata quando sarà disponibile. Nel frattempo si usa la documentazione interattiva delle API.
+| **Frontend** (React + PrimeReact) | interfaccia web: documenti, categorie, chat | Vite su `127.0.0.1:5173` |
 
 ---
 
@@ -126,14 +125,20 @@ La password viene chiesta a terminale (minimo 10 caratteri) e salvata solo come 
 
 ---
 
-## 7. Avviare API e worker
+## 7. Avviare API, worker e frontend
 
-Due modi: **con pm2** (un solo comando, processi in background riavviati in caso di crash) oppure **a mano** in due terminali, comodo durante lo sviluppo.
+Prima volta: installare le dipendenze del frontend.
+
+```bash
+cd frontend && npm install && cd ..
+```
+
+Due modi: **con pm2** (un solo comando, processi in background riavviati in caso di crash) oppure **a mano** in tre terminali, comodo durante lo sviluppo.
 
 ### Con pm2
 
 ```bash
-pm2 start ecosystem.config.cjs     # avvia api (porta 8000) e worker
+pm2 start ecosystem.config.cjs     # avvia api (8000), worker e frontend (5173)
 pm2 status                         # stato dei processi
 pm2 logs                           # log in tempo reale (anche in logs/*.log)
 pm2 logs worker                    # solo un processo
@@ -142,7 +147,14 @@ pm2 stop all                       # ferma tutto (chiusura pulita del worker)
 pm2 delete all                     # rimuove i processi dall'elenco di pm2
 ```
 
-La configurazione è in `ecosystem.config.cjs`. L'API ascolta su `127.0.0.1:8000` senza ricaricamento automatico. Quando esisterà la cartella `frontend/`, pm2 avvierà anche il processo `frontend`. Le impostazioni dell'applicazione restano nel `.env`: dopo averle cambiate serve `pm2 restart all`.
+La configurazione è in `ecosystem.config.cjs`. L'API ascolta su `127.0.0.1:8000` senza ricaricamento automatico; il frontend su `127.0.0.1:5173` con il server di sviluppo di Vite, che si aggiorna da solo quando cambia il codice. Le impostazioni dell'applicazione restano nel `.env`: dopo averle cambiate serve `pm2 restart all`.
+
+**Versione ottimizzata del frontend** (più leggera, senza strumenti di sviluppo):
+
+```bash
+cd frontend && npm run build && cd ..
+NODE_ENV=production pm2 start ecosystem.config.cjs   # il frontend usa `vite preview` sulla build
+```
 
 Per far ripartire i processi al riavvio della macchina: `pm2 save` e poi `pm2 startup` (stampa il comando da eseguire una volta con i permessi di amministratore).
 
@@ -166,6 +178,12 @@ uv run python -m chatbot_aziendale.worker
 
 Il worker scrive log JSON. All'avvio compare `worker_started`, poi `ollama_warmup_done` quando il modello è in memoria. Si ferma con `Ctrl+C`.
 
+**Terminale 3: frontend**
+
+```bash
+cd frontend && npm run dev
+```
+
 ### Verifica
 
 ```bash
@@ -180,9 +198,20 @@ curl http://localhost:8000/api/v1/health
 
 ---
 
-## 8. Primo utilizzo dalla documentazione interattiva
+## 8. Primo utilizzo dall'interfaccia web
 
-Aprire **http://localhost:8000/api/v1/docs**.
+Aprire **http://localhost:5173** e accedere con l'amministratore creato al §6.
+
+1. **Categorie** → *Nuova categoria* (es. "Listini"). Facoltativo, serve a organizzare e filtrare.
+2. **Carica** → trascinare un file PDF, DOCX, XLSX o TXT (o *Scegli file*), compilare i metadati e premere *Carica*. Si apre la scheda del documento in stato **caricato** → **in elaborazione** → **disponibile**: la pagina si aggiorna da sola.
+3. **Documenti**: elenco con ricerca e filtri per categoria, formato, stato e tag. Dalla scheda di un documento si modificano i metadati, si scarica il file, lo si reindicizza o lo si elimina (con conferma).
+4. **Chat** → scrivere la domanda e premere Invio. La risposta compare man mano che viene generata; i numeri evidenziati, come **1**, e le voci sotto *Fonti* aprono l'estratto del documento usato, con il collegamento alla sua scheda. Con *Limita la ricerca* si scelgono i documenti o le categorie da consultare. Dalla scheda di un documento, *Chiedi a questo documento* apre una chat già filtrata.
+
+Il frontend parla con l'API tramite il proxy di Vite (`/api` → `127.0.0.1:8000`), quindi non servono configurazioni CORS. Per un backend su un altro indirizzo: `API_URL=http://host:porta npm run dev`. Il limite di dimensione mostrato nella pagina di caricamento vale 50 MB; se si cambia `MAX_UPLOAD_MB` nel backend, impostare anche `VITE_MAX_UPLOAD_MB` in `frontend/.env.local`.
+
+## 9. Uso dalla documentazione interattiva delle API
+
+Tutte le operazioni sono disponibili anche via API (AC-009). Aprire **http://localhost:8000/api/v1/docs**.
 
 1. **Login**: `POST /api/v1/auth/login` → *Try it out* → `{"username": "admin", "password": "..."}`. Copiare `access_token`.
 2. **Autorizzarsi**: pulsante **Authorize** in alto, incollare il token.
@@ -217,20 +246,24 @@ Per limitare la domanda a documenti o categorie: `{"content": "...", "document_i
 
 ---
 
-## 9. Test e qualità del codice
+## 10. Test e qualità del codice
 
 ```bash
 uv run pytest                     # tutti i test
 uv run pytest tests/unit          # solo unit: non servono né Docker né Ollama
 REQUIRE_DB=1 uv run pytest        # fallisce (invece di saltare) se il database di test manca
 uv run ruff check . && uv run ruff format --check .
+
+cd frontend
+npm test                          # test dell'interfaccia (vitest + Testing Library)
+npm run lint                      # ESLint + controllo dei tipi TypeScript
 ```
 
-I test **non usano mai il vero Ollama**: il modello è sostituito da un finto client. I test d'integrazione usano il database `chatbot_test` e vengono saltati se Postgres non è raggiungibile.
+I test **non usano mai il vero Ollama**: il modello è sostituito da un finto client. I test d'integrazione usano il database `chatbot_test` e vengono saltati se Postgres non è raggiungibile. I test del frontend simulano le risposte dell'API e non richiedono il backend.
 
 ---
 
-## 10. Operazioni comuni
+## 11. Operazioni comuni
 
 | Operazione | Comando |
 | :--- | :--- |
@@ -243,7 +276,7 @@ I test **non usano mai il vero Ollama**: il modello è sostituito da un finto cl
 
 ---
 
-## 11. Risoluzione dei problemi
+## 12. Risoluzione dei problemi
 
 | Sintomo | Causa probabile e soluzione |
 | :--- | :--- |
@@ -254,6 +287,8 @@ I test **non usano mai il vero Ollama**: il modello è sostituito da un finto cl
 | Chat risponde 503 `llm_unavailable` | Ollama non è in esecuzione: `ollama serve` o avviare il servizio |
 | Chat risponde 504 `llm_timeout` | modello in caricamento o macchina sotto carico; riprovare. Si può alzare `OLLAMA_LOAD_TIMEOUT_S` |
 | Documento fermo in `uploaded` | il worker non è avviato (§7): `pm2 status` oppure il terminale 2 |
+| La pagina web è bianca o dice che il server non è raggiungibile | l'API non è avviata (`pm2 status`), oppure il frontend punta a un altro indirizzo (`API_URL`) |
+| Il frontend non parte: `Port 5173 is already in use` | c'è già un `npm run dev` attivo: fermarlo, poi `pm2 restart frontend` |
 | `pm2 status` mostra `errored` o tanti riavvii (↺) | leggere `pm2 logs <nome> --lines 50` o `logs/<nome>.err.log`: di solito `.env` incompleto, database spento o dipendenze non installate (`uv sync`) |
 | pm2: porta 8000 già in uso | c'è ancora un `fastapi dev` avviato a mano: fermarlo, poi `pm2 restart api` |
 | Documento in `error`: "Nessun testo estraibile" | PDF scansionato (immagini): l'OCR non è previsto nella prima release |

@@ -28,3 +28,4 @@ htmlcov/
 # Frontend
 node_modules/
 frontend/dist/
+*.tsbuildinfo

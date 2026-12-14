@@ -29,7 +29,7 @@ Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
 | Config | `pydantic-settings`, variabili da `.env` (mai committato; tenere aggiornato `.env.example`) |
 | Rate limiting | `slowapi` (upload e chat in particolare) |
 | Logging | JSON strutturato con request/correlation ID (middleware) |
-| Frontend | React + TypeScript + Vite + **PrimeReact** (open source) in `frontend/` |
+| Frontend | React 19 + TypeScript + Vite + **PrimeReact 10** (MIT) + react-router 7 in `frontend/` |
 | Processi | **pm2** tramite `ecosystem.config.cjs`: `api`, `worker`, `frontend` |
 | Test | `pytest`, `pytest-asyncio`, `httpx.AsyncClient`; frontend con `vitest` + Testing Library |
 | Qualità | `ruff` (lint + format), `mypy` o `pyright` sul backend |
@@ -101,7 +101,15 @@ ecosystem.config.cjs # pm2
 - Pagine: login, elenco documenti, upload, dettaglio/metadati, categorie, chat (FR-UI-002).
 - Ogni tabella e form gestisce stati di caricamento, vuoto, errore e validazione; le azioni distruttive chiedono conferma.
 - Testi in un file di traduzioni (italiano come lingua iniziale), niente stringhe hardcoded sparse.
-- Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI.
+- Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI (regola ESLint `no-restricted-syntax`): le risposte sono testo, i riferimenti `[n]` diventano pulsanti tramite `splitCitations`.
+- **PrimeReact resta sulla 10.x**: dalla 11 la licenza non è più MIT ("PrimeUI License" commerciale/community), mentre FR-UI-001 richiede la versione open source. Non aggiornare senza verificare la licenza.
+- TypeScript 6.0 (typescript-eslint non supporta ancora la 7).
+- Struttura: `src/api` (client `fetch` con errori `ApiError`, `endpoints.ts`, `sse.ts`, tipi allineati agli schemi Pydantic), `src/auth` (token in `sessionStorage`, 401 → ritorno al login), `src/components`, `src/pages`, `src/i18n` (`it.ts` + `t("chiave", {var})` tipizzata), `src/hooks` (`useAsync` con `reload(silent)`, `useInterval`, `useDebounced`).
+- Chiamate API solo tramite `src/api/endpoints.ts`, mai `fetch` sparsi. In sviluppo e in `vite preview` `/api` passa dal proxy di Vite verso `API_URL` (default `127.0.0.1:8000`).
+- Chat: `POST ...?stream=true` letto con `fetch` + `readSse` (EventSource non supporta POST né header). Upload con `XMLHttpRequest` per avere l'avanzamento; il download passa da `fetch` + blob perché serve il token.
+- Lo stato dei documenti `uploaded`/`processing` si aggiorna con polling silenzioso ogni 3 s.
+- Niente `setState` sincrono negli effect (regola `react-hooks/set-state-in-effect`): ricavare i valori durante il render.
+- Test: `src/test/utils.tsx` (`mockApi` che sostituisce `fetch` per "METODO /percorso", `sseResponse`, `renderApp` con tutti i provider). jsdom non ha `matchMedia`/`scrollIntoView`: polyfill in `src/test/setup.ts`.
 
 ## Comandi
 
@@ -116,7 +124,7 @@ uv run python -m chatbot_aziendale.cli create-admin --username admin   # primo a
 # Sviluppo
 uv run fastapi dev                                   # API su :8000, docs su /api/v1/docs
 uv run python -m chatbot_aziendale.worker            # worker di indicizzazione
-cd frontend && npm install && npm run dev            # UI su :5173
+cd frontend && npm install && npm run dev            # UI su :5173 (proxy /api -> :8000)
 
 # Con pm2 (api + worker + frontend)
 pm2 start ecosystem.config.cjs
@@ -127,7 +135,7 @@ uv run pytest                                        # tutto (integration saltat
 uv run pytest tests/unit                             # solo unit
 REQUIRE_DB=1 uv run pytest                           # fallisce invece di saltare se manca il DB
 uv run ruff check . && uv run ruff format --check .
-cd frontend && npm test && npm run lint
+cd frontend && npm test && npm run lint && npm run build
 
 # Migrazioni
 uv run alembic revision --autogenerate -m "descrizione"
@@ -170,5 +178,5 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 5. ✅ `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
 6. ✅ `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
 7. ✅ `chore/pm2` — `ecosystem.config.cjs`
-8. `feature/frontend-*` — login, documenti, categorie, chat
+8. ✅ `feature/frontend` — login, documenti, upload, dettaglio, categorie, chat
 9. `chore/observability` — log strutturati, metriche, health check estesi, rate limiting
