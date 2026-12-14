@@ -324,6 +324,7 @@ async def request_reindex(
         return doc
     doc.status = DocumentStatus.UPLOADED
     doc.error_detail = None
+    doc.index_attempts = 0  # una richiesta esplicita riparte da zero tentativi
     audit.record(
         session, "document.reindex", actor_id=actor_id, target_type="document", target_id=doc.id
     )

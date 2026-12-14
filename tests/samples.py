@@ -9,42 +9,76 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 
-def pdf_bytes(text: str = "Contenuto di prova") -> bytes:
+def pdf_bytes(*pages: str) -> bytes:
+    """Un PDF con una pagina per argomento (testo latin-1, font standard)."""
     writer = PdfWriter()
-    page = writer.add_blank_page(width=595, height=842)
-    font = DictionaryObject(
-        {
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject("/Helvetica"),
-        }
-    )
-    page[NameObject("/Resources")] = DictionaryObject(
-        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
-    )
-    stream = DecodedStreamObject()
-    stream.set_data(f"BT /F1 12 Tf 72 770 Td ({text}) Tj ET".encode("latin-1"))
-    page[NameObject("/Contents")] = writer._add_object(stream)
+    for text in pages or ("Contenuto di prova",):
+        page = writer.add_blank_page(width=595, height=842)
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        stream = DecodedStreamObject()
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream.set_data(f"BT /F1 12 Tf 72 770 Td ({escaped}) Tj ET".encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
     buf = io.BytesIO()
     writer.write(buf)
     return buf.getvalue()
 
 
-def docx_bytes(text: str = "Contenuto di prova") -> bytes:
+def blank_pdf_bytes(pages: int = 1) -> bytes:
+    """PDF senza testo, come una scansione: richiederebbe OCR."""
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(width=595, height=842)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def docx_bytes(
+    text: str = "Contenuto di prova",
+    *,
+    sections: dict[str, str] | None = None,
+    table: list[list[str]] | None = None,
+) -> bytes:
     document = docx.Document()
-    document.add_heading("Titolo", level=1)
-    document.add_paragraph(text)
+    if sections is None:
+        document.add_heading("Titolo", level=1)
+        document.add_paragraph(text)
+    else:
+        for heading, body in sections.items():
+            document.add_heading(heading, level=1)
+            document.add_paragraph(body)
+    if table:
+        t = document.add_table(rows=len(table), cols=len(table[0]))
+        for r, row in enumerate(table):
+            for c, value in enumerate(row):
+                t.cell(r, c).text = value
     buf = io.BytesIO()
     document.save(buf)
     return buf.getvalue()
 
 
-def xlsx_bytes(rows: list[list[object]] | None = None) -> bytes:
+def xlsx_bytes(
+    rows: list[list[object]] | None = None, *, sheets: dict[str, list[list[object]]] | None = None
+) -> bytes:
     wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Foglio1"
-    for row in rows or [["Prodotto", "Prezzo"], ["Penne", 1.5]]:
-        ws.append(row)
+    sheets = sheets or {"Foglio1": rows or [["Prodotto", "Prezzo"], ["Penne", 1.5]]}
+    first = True
+    for title, data in sheets.items():
+        ws = wb.active if first else wb.create_sheet()
+        first = False
+        ws.title = title
+        for row in data:
+            ws.append(row)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

@@ -60,3 +60,27 @@ async def test_model_name_comes_from_configuration(settings) -> None:
     llm, _ = _client(settings.model_copy(update={"ollama_model": "mistral:7b"}), _tags())
     assert llm.model == "mistral:7b"
     await llm.aclose()
+
+
+async def test_warmup_loads_model_without_prompt_or_pull(settings) -> None:
+    """SRS §8: il precaricamento non scarica modelli e non genera testo."""
+    import json
+
+    llm, seen = _client(
+        settings.model_copy(update={"ollama_keep_alive": "45m"}),
+        lambda _req: httpx.Response(200, json={"done": True}),
+    )
+    assert await llm.warmup() is True
+    assert [r.url.path for r in seen] == ["/api/generate"]
+    body = json.loads(seen[0].content)
+    assert body == {"model": "fake-model", "keep_alive": "45m"}
+    await llm.aclose()
+
+
+async def test_warmup_failure_is_not_fatal(settings) -> None:
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    llm, _ = _client(settings, down)
+    assert await llm.warmup() is False
+    await llm.aclose()

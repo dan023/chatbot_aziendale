@@ -39,6 +39,20 @@ class Settings(BaseSettings):
     ollama_temperature: float = Field(default=0.1, ge=0, le=2)
     ollama_num_ctx: int = Field(default=8192, gt=0)
     ollama_timeout_s: float = Field(default=60, gt=0)
+    # Primo caricamento del modello in memoria: con qwen3.5 su questa macchina ~90 s
+    ollama_load_timeout_s: float = Field(default=180, gt=0)
+    ollama_keep_alive: str = "30m"
+    # Con il ragionamento attivo la prima parola arriva dopo ~78 s (NFR-PERF-004: 10 s)
+    ollama_think: bool = False
+
+    # Worker di indicizzazione (FR-DOC-008, NFR-REL-001)
+    worker_poll_interval_s: float = Field(default=2, gt=0)
+    worker_stale_after_s: int = Field(default=900, gt=0)
+    worker_max_attempts: int = Field(default=3, gt=0)
+    worker_warmup_llm: bool = True
+    chunk_size_chars: int = Field(default=1200, ge=200)
+    chunk_overlap_chars: int = Field(default=150, ge=0)
+    max_extracted_chars: int = Field(default=5_000_000, gt=0)
 
     # RAG
     rag_top_k: int = Field(default=6, gt=0)

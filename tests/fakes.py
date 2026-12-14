@@ -20,6 +20,10 @@ class FakeLLMClient:
     async def status(self) -> LLMStatus:
         return self._status
 
+    async def warmup(self) -> bool:
+        self.warmed_up = True
+        return self._status.ready
+
     async def aclose(self) -> None:
         self.closed = True
 
