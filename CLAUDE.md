@@ -73,6 +73,10 @@ ecosystem.config.cjs # pm2
 - Ogni nuovo router si registra in `routers/__init__.py` su `api_router` (che ha già il prefisso `/api/v1`); prefisso e tag della risorsa si dichiarano sull'`APIRouter`.
 - Le risorse condivise (`db`, `llm`, `storage`) si creano nel lifespan di `create_app()` su `app.state` e si usano tramite le dipendenze `SessionDep`, `LLMDep`, `StorageDep`.
 - Ogni nuovo modello va importato in `models/__init__.py`, altrimenti Alembic non lo vede.
+- Endpoint protetti: `CurrentUserDep` (utente autenticato e attivo) o `AdminDep`. Solo `/health` e `/auth/login` sono pubblici.
+- Operazioni sensibili (login, upload, modifica, eliminazione, gestione utenti) → `services.audit.record(...)` prima del commit (FR-AUTH-005).
+- Argon2 e altro lavoro CPU-bound vanno eseguiti con `anyio.to_thread.run_sync`, mai direttamente nell'event loop.
+- Le password nei modelli Pydantic sono `SecretStr`; gli errori 422 non riportano mai l'input.
 
 ### Convenzioni frontend
 
@@ -90,6 +94,7 @@ uv sync
 cp .env.example .env
 docker compose up -d db
 uv run alembic upgrade head
+uv run python -m chatbot_aziendale.cli create-admin --username admin   # primo amministratore
 
 # Sviluppo
 uv run fastapi dev                                   # API su :8000, docs su /api/v1/docs
@@ -142,7 +147,7 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 ## Roadmap di implementazione (un ramo ciascuno)
 
 1. ✅ `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
-2. `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
+2. ✅ `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
 3. `feature/categories`
 4. `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
 5. `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
