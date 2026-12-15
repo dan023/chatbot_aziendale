@@ -2,6 +2,7 @@
 
 from chatbot_aziendale.models.audit import AuditLog
 from chatbot_aziendale.models.base import Base
+from chatbot_aziendale.models.category import Category
 from chatbot_aziendale.models.user import Role, User
 
-__all__ = ["AuditLog", "Base", "Role", "User"]
+__all__ = ["AuditLog", "Base", "Category", "Role", "User"]

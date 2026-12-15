@@ -70,6 +70,11 @@ ecosystem.config.cjs # pm2
 - Eliminazione: prima il documento va reso non interrogabile, poi si rimuovono frammenti e file (NFR-REL-003).
 - Prima di ogni domanda verificare che Ollama sia raggiungibile e il modello disponibile (FR-AI-013); timeout ed errori → errore gestito, salvando comunque la domanda (FR-AI-014).
 - La risposta AI salva modello, parametri e fonti (documento + pagina/foglio/sezione).
+- Modello in uso: `qwen3.5:latest` (9B; su RTX 3060 Laptop 6 GB è in parte in RAM). Misure del 14/12/2026:
+  - caricamento a freddo ~90 s → `keep_alive` configurabile (`OLLAMA_KEEP_ALIVE`) e preriscaldamento del modello all'avvio del worker (caricamento senza generazione, non è un `pull`); il timeout del primo caricamento deve essere separato da quello della risposta;
+  - modello già in memoria, `think: false`: prima parola in 0,3 s, risposta breve in ~4 s;
+  - con `think: true` la prima parola arriva dopo ~78 s → **thinking disattivato** per default (`OLLAMA_THINK=false`), altrimenti si sfora NFR-PERF-004 (10 s).
+- I parametri del Modelfile (temperature 1, presence_penalty 1.5) vanno sempre sovrascritti con quelli della configurazione nelle `options` di ogni richiesta.
 - Ogni nuovo router si registra in `routers/__init__.py` su `api_router` (che ha già il prefisso `/api/v1`); prefisso e tag della risorsa si dichiarano sull'`APIRouter`.
 - Le risorse condivise (`db`, `llm`, `storage`) si creano nel lifespan di `create_app()` su `app.state` e si usano tramite le dipendenze `SessionDep`, `LLMDep`, `StorageDep`.
 - Ogni nuovo modello va importato in `models/__init__.py`, altrimenti Alembic non lo vede.
@@ -148,7 +153,7 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 
 1. ✅ `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
 2. ✅ `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
-3. `feature/categories`
+3. ✅ `feature/categories`
 4. `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
 5. `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
 6. `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
