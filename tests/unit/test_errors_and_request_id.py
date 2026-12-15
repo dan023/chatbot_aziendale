@@ -75,3 +75,20 @@ def test_unhandled_error_hides_internal_message(make_app) -> None:
     assert resp.status_code == 500
     _assert_error_shape(resp.json(), "internal_error")
     assert "segreto" not in resp.text
+
+
+def test_body_limit_413_uses_error_format(make_app) -> None:
+    """Il 413 di `max_body_size` viene da Starlette in testo: va riportato a FR-API-004."""
+    from fastapi import UploadFile
+
+    app = make_app()
+
+    @app.post("/limited", max_body_size=1000)
+    async def limited(file: UploadFile) -> None:
+        return None
+
+    with TestClient(app) as c:
+        resp = c.post("/limited", files={"file": ("a.txt", b"x" * 5000)})
+    assert resp.status_code == 413
+    _assert_error_shape(resp.json(), "payload_too_large")
+    assert resp.headers["X-Request-ID"] == resp.json()["error"]["request_id"]

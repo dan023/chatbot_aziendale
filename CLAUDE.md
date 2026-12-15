@@ -82,6 +82,10 @@ ecosystem.config.cjs # pm2
 - Operazioni sensibili (login, upload, modifica, eliminazione, gestione utenti) → `services.audit.record(...)` prima del commit (FR-AUTH-005).
 - Argon2 e altro lavoro CPU-bound vanno eseguiti con `anyio.to_thread.run_sync`, mai direttamente nell'event loop.
 - Le password nei modelli Pydantic sono `SecretStr`; gli errori 422 non riportano mai l'input.
+- Documenti: il tipo si deduce dal contenuto (`services/file_validation.py`), mai dal Content-Type del client. Codici: 415 formato non ammesso, 413 troppo grande, 422 file danneggiato, 409 duplicato (`?allow_duplicate=true` per forzare).
+- `DocumentOut` separa `file` (calcolato, sola lettura) da `metadata` (modificabile); `error_detail` è valorizzato solo per gli admin.
+- Eliminazione documento: consentita a chi l'ha caricato e agli admin. La riga si elimina in un'unica transazione (associazioni e frammenti vanno in `ON DELETE CASCADE`), il file su disco subito dopo.
+- File di test generati al volo da `tests/samples.py` (niente binari nel repo).
 
 ### Convenzioni frontend
 
@@ -154,7 +158,7 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 1. ✅ `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
 2. ✅ `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
 3. ✅ `feature/categories`
-4. `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
+4. ✅ `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
 5. `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
 6. `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
 7. `chore/pm2` — `ecosystem.config.cjs`
