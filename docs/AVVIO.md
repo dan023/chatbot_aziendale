@@ -11,7 +11,7 @@ Componenti:
 | **Worker** | estrae il testo dai documenti caricati e li indicizza | processo Python separato |
 | **Ollama** | esegue il modello linguistico locale | servizio sulla macchina |
 
-> La gestione dei processi con **pm2** e il **frontend** React/PrimeReact sono i prossimi passi della roadmap: questa guida verrà aggiornata quando saranno disponibili. Nel frattempo API e worker si avviano a mano e si usa la documentazione interattiva delle API.
+> Il **frontend** React/PrimeReact è il prossimo passo della roadmap: questa guida verrà aggiornata quando sarà disponibile. Nel frattempo si usa la documentazione interattiva delle API.
 
 ---
 
@@ -23,6 +23,8 @@ Componenti:
 | [uv](https://docs.astral.sh/uv/) | recente | `uv --version` |
 | Docker con Compose | Compose v2+ | `docker compose version` |
 | [Ollama](https://ollama.com) | recente | `ollama --version` |
+| Node.js (per pm2 e frontend) | 20+ | `node --version` |
+| [pm2](https://pm2.keymetrics.io) (facoltativo, §7) | 6+ | `pm2 --version` (installazione: `npm install -g pm2`) |
 
 Spazio disco: circa 7 GB per il modello `qwen3.5` più i documenti caricati.
 
@@ -125,6 +127,26 @@ La password viene chiesta a terminale (minimo 10 caratteri) e salvata solo come 
 ---
 
 ## 7. Avviare API e worker
+
+Due modi: **con pm2** (un solo comando, processi in background riavviati in caso di crash) oppure **a mano** in due terminali, comodo durante lo sviluppo.
+
+### Con pm2
+
+```bash
+pm2 start ecosystem.config.cjs     # avvia api (porta 8000) e worker
+pm2 status                         # stato dei processi
+pm2 logs                           # log in tempo reale (anche in logs/*.log)
+pm2 logs worker                    # solo un processo
+pm2 restart api                    # dopo una modifica al codice o al .env
+pm2 stop all                       # ferma tutto (chiusura pulita del worker)
+pm2 delete all                     # rimuove i processi dall'elenco di pm2
+```
+
+La configurazione è in `ecosystem.config.cjs`. L'API ascolta su `127.0.0.1:8000` senza ricaricamento automatico. Quando esisterà la cartella `frontend/`, pm2 avvierà anche il processo `frontend`. Le impostazioni dell'applicazione restano nel `.env`: dopo averle cambiate serve `pm2 restart all`.
+
+Per far ripartire i processi al riavvio della macchina: `pm2 save` e poi `pm2 startup` (stampa il comando da eseguire una volta con i permessi di amministratore).
+
+### A mano
 
 Servono **due terminali**, entrambi nella cartella del progetto.
 
@@ -231,7 +253,9 @@ I test **non usano mai il vero Ollama**: il modello è sostituito da un finto cl
 | Health `degraded`, chat risponde 503 `llm_model_missing` | `OLLAMA_MODEL` non coincide con `ollama list` (attenzione al suffisso, es. `:latest`) |
 | Chat risponde 503 `llm_unavailable` | Ollama non è in esecuzione: `ollama serve` o avviare il servizio |
 | Chat risponde 504 `llm_timeout` | modello in caricamento o macchina sotto carico; riprovare. Si può alzare `OLLAMA_LOAD_TIMEOUT_S` |
-| Documento fermo in `uploaded` | il worker non è avviato (§7, terminale 2) |
+| Documento fermo in `uploaded` | il worker non è avviato (§7): `pm2 status` oppure il terminale 2 |
+| `pm2 status` mostra `errored` o tanti riavvii (↺) | leggere `pm2 logs <nome> --lines 50` o `logs/<nome>.err.log`: di solito `.env` incompleto, database spento o dipendenze non installate (`uv sync`) |
+| pm2: porta 8000 già in uso | c'è ancora un `fastapi dev` avviato a mano: fermarlo, poi `pm2 restart api` |
 | Documento in `error`: "Nessun testo estraibile" | PDF scansionato (immagini): l'OCR non è previsto nella prima release |
 | Upload rifiutato con 415 o 422 | formato non ammesso, oppure estensione che non corrisponde al contenuto reale (es. un DOCX rinominato in `.pdf`) |
 | Upload rifiutato con 409 `duplicate_document` | esiste già un file identico; per caricarlo comunque aggiungere `?allow_duplicate=true` |

@@ -19,8 +19,7 @@ cp .env.example .env          # impostare almeno JWT_SECRET e OLLAMA_MODEL
 docker compose up -d db
 uv run alembic upgrade head
 uv run python -m chatbot_aziendale.cli create-admin --username admin
-uv run fastapi dev                            # terminale 1: API
-uv run python -m chatbot_aziendale.worker     # terminale 2: indicizzazione
+pm2 start ecosystem.config.cjs                # API + worker (oppure a mano, vedi la guida)
 ```
 
 - API: http://localhost:8000/api/v1
