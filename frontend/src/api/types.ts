@@ -50,6 +50,7 @@ export interface DocumentMetadata {
   description: string | null;
   document_author: string | null;
   document_date: string | null;
+  ai_notes: string | null;
   tags: string[];
   categories: CategoryRef[];
 }
@@ -59,6 +60,7 @@ export interface MetadataInput {
   description: string | null;
   document_author: string | null;
   document_date: string | null;
+  ai_notes: string | null;
   tags: string[];
   category_ids: string[];
 }
@@ -89,6 +91,14 @@ export interface DocumentFilters {
   file_type?: FileType;
   status?: DocumentStatus;
   tag?: string;
+  recent_days?: number;
+}
+
+export interface DocumentSummary {
+  total: number;
+  recent: number;
+  recent_days: number;
+  by_status: Record<DocumentStatus, number>;
 }
 
 export interface Conversation {

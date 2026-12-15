@@ -51,4 +51,21 @@ describe("DocumentDetailPage (FR-META-*, AC-003)", () => {
     expect(screen.getByText("Dettaglio tecnico")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reindicizza" })).toBeInTheDocument();
   });
+
+  it("salva le note per l'AI (FR-META-007)", async () => {
+    const { calls } = mockApi({
+      "GET /api/v1/auth/me": USER,
+      "GET /api/v1/categories": page([CATEGORY]),
+      "GET /api/v1/documents/d1": makeDoc(),
+      "PATCH /api/v1/documents/d1": makeDoc({
+        metadata: { ...makeDoc().metadata, ai_notes: "IVA esclusa" },
+      }),
+    });
+    renderApp(<DocumentDetailPage />, opts);
+    await userEvent.type(await screen.findByLabelText("Note per l'AI"), "IVA esclusa");
+    await userEvent.click(screen.getByRole("button", { name: "Salva" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ ai_notes: "IVA esclusa" }),
+    );
+  });
 });

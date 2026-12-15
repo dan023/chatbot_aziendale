@@ -17,6 +17,7 @@ import type { DocumentFilters, DocumentItem, DocumentStatus, FileType } from "..
 import { useAuth } from "../auth/AuthContext";
 import { canManageDocument } from "../auth/permissions";
 import { ErrorState } from "../components/ErrorState";
+import { DocumentViews } from "../components/DocumentViews";
 import { FileTypeIcon } from "../components/FileTypeIcon";
 import { StatusTag } from "../components/StatusTag";
 import { useNotify } from "../components/ToastProvider";
@@ -24,7 +25,6 @@ import { useAsync, useDebounced, useInterval } from "../hooks/useAsync";
 import { formatBytes, formatDateTime, t } from "../i18n";
 
 const FILE_TYPES: FileType[] = ["pdf", "docx", "xlsx", "txt"];
-const STATUSES: DocumentStatus[] = ["uploaded", "processing", "ready", "error"];
 const POLL_MS = 3000;
 
 export function DocumentsPage() {
@@ -43,6 +43,7 @@ export function DocumentsPage() {
     file_type: (params.get("file_type") as FileType | null) ?? undefined,
     status: (params.get("status") as DocumentStatus | null) ?? undefined,
     tag: params.get("tag") ?? undefined,
+    recent_days: Number(params.get("recent_days")) || undefined,
   };
   const filterKey = JSON.stringify(filters);
   const hasFilters = Object.values(filters).some(Boolean);
@@ -53,14 +54,30 @@ export function DocumentsPage() {
     [filterKey, paging.first, paging.rows],
   );
 
-  // FR-UI-003: lo stato si aggiorna da solo finché c'è qualcosa in elaborazione
-  const pending = docs.data?.items.some((d) => d.status === "uploaded" || d.status === "processing");
-  useInterval(() => docs.reload(true), POLL_MS, !!pending);
+  const summary = useAsync(() => api.documentSummary(filters), [filterKey]);
+
+  // FR-UI-003: lo stato si aggiorna da solo finché c'è qualcosa in elaborazione, anche
+  // se la vista scelta non lo mostra (i conteggi e le altre viste cambiano comunque)
+  const counts = summary.data?.by_status;
+  const pending =
+    (counts ? counts.uploaded + counts.processing > 0 : false) ||
+    !!docs.data?.items.some((d) => d.status === "uploaded" || d.status === "processing");
+  function refresh() {
+    docs.reload(true);
+    summary.reload(true);
+  }
+  useInterval(refresh, POLL_MS, pending);
 
   function setFilter(name: keyof DocumentFilters, value: string | null | undefined) {
+    setFilters({ [name]: value });
+  }
+
+  function setFilters(changes: Partial<Record<keyof DocumentFilters, string | null>>) {
     const next = new URLSearchParams(params);
-    if (value) next.set(name, value);
-    else next.delete(name);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
     setParams(next, { replace: true });
     setPaging((p) => ({ ...p, first: 0 }));
   }
@@ -85,6 +102,7 @@ export function DocumentsPage() {
           await api.deleteDocument(doc.id);
           notify.success(t("documents.deleted"));
           docs.reload();
+          summary.reload(true);
         } catch (e) {
           notify.error(e);
         }
@@ -175,118 +193,125 @@ export function DocumentsPage() {
         </Link>
       </div>
 
-      <div className="filters" role="search">
-        <IconField iconPosition="left" className="filter-search">
-          <InputIcon className="pi pi-search" />
-          <InputText
-            value={search}
-            placeholder={t("documents.search")}
-            aria-label={t("documents.search")}
-            maxLength={200}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setFilter("q", e.target.value.trim());
-            }}
-          />
-        </IconField>
-        <Dropdown
-          value={filters.category_id ?? null}
-          options={categories.data ?? []}
-          optionLabel="name"
-          optionValue="id"
-          placeholder={t("documents.allCategories")}
-          aria-label={t("documents.colCategories")}
-          loading={categories.loading}
-          filter
-          showClear
-          onChange={(e) => setFilter("category_id", e.value as string | null)}
+      <div className="documents-layout">
+        <DocumentViews
+          status={filters.status}
+          recentDays={filters.recent_days}
+          summary={summary.data}
+          onSelect={(view) =>
+            setFilters({
+              status: view.status ?? null,
+              recent_days: view.recentDays ? String(view.recentDays) : null,
+            })
+          }
         />
-        <Dropdown
-          value={filters.file_type ?? null}
-          options={FILE_TYPES.map((v) => ({ label: v.toUpperCase(), value: v }))}
-          placeholder={t("documents.allTypes")}
-          aria-label={t("documents.colType")}
-          showClear
-          onChange={(e) => setFilter("file_type", e.value as string | null)}
-        />
-        <Dropdown
-          value={filters.status ?? null}
-          options={STATUSES.map((v) => ({ label: t(`status.${v}`), value: v }))}
-          placeholder={t("documents.allStatuses")}
-          aria-label={t("documents.colStatus")}
-          showClear
-          onChange={(e) => setFilter("status", e.value as string | null)}
-        />
-        <InputText
-          value={params.get("tag") ?? ""}
-          placeholder={t("documents.tagFilter")}
-          aria-label={t("documents.tagFilter")}
-          maxLength={50}
-          className="filter-tag"
-          onChange={(e) => setFilter("tag", e.target.value.trim())}
-        />
-        {hasFilters && (
-          <Button label={t("documents.clearFilters")} icon="pi pi-filter-slash" text onClick={clearFilters} />
-        )}
+        <div className="documents-main">
+          <div className="filters" role="search">
+            <IconField iconPosition="left" className="filter-search">
+              <InputIcon className="pi pi-search" />
+              <InputText
+                value={search}
+                placeholder={t("documents.search")}
+                aria-label={t("documents.search")}
+                maxLength={200}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setFilter("q", e.target.value.trim());
+                }}
+              />
+            </IconField>
+            <Dropdown
+              value={filters.category_id ?? null}
+              options={categories.data ?? []}
+              optionLabel="name"
+              optionValue="id"
+              placeholder={t("documents.allCategories")}
+              aria-label={t("documents.colCategories")}
+              loading={categories.loading}
+              filter
+              showClear
+              onChange={(e) => setFilter("category_id", e.value as string | null)}
+            />
+            <Dropdown
+              value={filters.file_type ?? null}
+              options={FILE_TYPES.map((v) => ({ label: v.toUpperCase(), value: v }))}
+              placeholder={t("documents.allTypes")}
+              aria-label={t("documents.colType")}
+              showClear
+              onChange={(e) => setFilter("file_type", e.value as string | null)}
+            />
+            <InputText
+              value={params.get("tag") ?? ""}
+              placeholder={t("documents.tagFilter")}
+              aria-label={t("documents.tagFilter")}
+              maxLength={50}
+              className="filter-tag"
+              onChange={(e) => setFilter("tag", e.target.value.trim())}
+            />
+            {hasFilters && (
+              <Button label={t("documents.clearFilters")} icon="pi pi-filter-slash" text onClick={clearFilters} />
+            )}
+          </div>
+
+          {pending && (
+            <p className="muted small" aria-live="polite">
+              <i className="pi pi-sync pi-spin" aria-hidden="true" /> {t("documents.autoRefresh")}
+            </p>
+          )}
+
+          {docs.error !== null && !docs.loading ? (
+            <ErrorState error={docs.error} onRetry={docs.reload} />
+          ) : (
+            <DataTable
+              value={docs.data?.items ?? []}
+              dataKey="id"
+              lazy
+              paginator
+              first={paging.first}
+              rows={paging.rows}
+              totalRecords={docs.data?.total ?? 0}
+              rowsPerPageOptions={[10, 20, 50, 100]}
+              onPage={(e: DataTablePageEvent) => setPaging({ first: e.first, rows: e.rows })}
+              loading={docs.loading}
+              emptyMessage={emptyMessage}
+              stripedRows
+              responsiveLayout="stack"
+              breakpoint="768px"
+              aria-label={t("documents.title")}
+            >
+              <Column header={t("documents.colName")} body={nameBody} />
+              <Column
+                header={t("documents.colStatus")}
+                body={(d: DocumentItem) => <StatusTag status={d.status} />}
+              />
+              <Column
+                header={t("documents.colCategories")}
+                body={(d: DocumentItem) => (
+                  <div className="chip-list">
+                    {d.metadata.categories.map((c) => (
+                      <Tag key={c.id} value={c.name} severity="secondary" />
+                    ))}
+                  </div>
+                )}
+              />
+              <Column
+                header={t("documents.colSize")}
+                body={(d: DocumentItem) => formatBytes(d.file.size_bytes)}
+              />
+              <Column
+                header={t("documents.colUploaded")}
+                body={(d: DocumentItem) => (
+                  <>
+                    {formatDateTime(d.created_at)}
+                    {d.uploaded_by && <div className="muted small">{d.uploaded_by.username}</div>}
+                  </>
+                )}
+              />
+              <Column header={t("documents.actions")} body={actionsBody} className="actions-col" />
+            </DataTable>
+          )}
+        </div>
       </div>
-
-      {pending && (
-        <p className="muted small" aria-live="polite">
-          <i className="pi pi-sync pi-spin" aria-hidden="true" /> {t("documents.autoRefresh")}
-        </p>
-      )}
-
-      {docs.error !== null && !docs.loading ? (
-        <ErrorState error={docs.error} onRetry={docs.reload} />
-      ) : (
-        <DataTable
-          value={docs.data?.items ?? []}
-          dataKey="id"
-          lazy
-          paginator
-          first={paging.first}
-          rows={paging.rows}
-          totalRecords={docs.data?.total ?? 0}
-          rowsPerPageOptions={[10, 20, 50, 100]}
-          onPage={(e: DataTablePageEvent) => setPaging({ first: e.first, rows: e.rows })}
-          loading={docs.loading}
-          emptyMessage={emptyMessage}
-          stripedRows
-          responsiveLayout="stack"
-          breakpoint="768px"
-          aria-label={t("documents.title")}
-        >
-          <Column header={t("documents.colName")} body={nameBody} />
-          <Column
-            header={t("documents.colStatus")}
-            body={(d: DocumentItem) => <StatusTag status={d.status} />}
-          />
-          <Column
-            header={t("documents.colCategories")}
-            body={(d: DocumentItem) => (
-              <div className="chip-list">
-                {d.metadata.categories.map((c) => (
-                  <Tag key={c.id} value={c.name} severity="secondary" />
-                ))}
-              </div>
-            )}
-          />
-          <Column
-            header={t("documents.colSize")}
-            body={(d: DocumentItem) => formatBytes(d.file.size_bytes)}
-          />
-          <Column
-            header={t("documents.colUploaded")}
-            body={(d: DocumentItem) => (
-              <>
-                {formatDateTime(d.created_at)}
-                {d.uploaded_by && <div className="muted small">{d.uploaded_by.username}</div>}
-              </>
-            )}
-          />
-          <Column header={t("documents.actions")} body={actionsBody} className="actions-col" />
-        </DataTable>
-      )}
     </section>
   );
 }

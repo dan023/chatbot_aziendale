@@ -22,6 +22,7 @@ const toInput = (doc: DocumentItem): MetadataInput => ({
   title: doc.metadata.title,
   description: doc.metadata.description,
   document_author: doc.metadata.document_author,
+  ai_notes: doc.metadata.ai_notes,
   document_date: doc.metadata.document_date,
   tags: doc.metadata.tags,
   category_ids: doc.metadata.categories.map((c) => c.id),

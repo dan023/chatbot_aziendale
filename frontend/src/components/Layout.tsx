@@ -7,10 +7,10 @@ import { useAuth } from "../auth/AuthContext";
 import { t, type MessageKey } from "../i18n";
 
 const LINKS: { to: string; label: MessageKey; icon: string }[] = [
+  { to: "/chat", label: "nav.chat", icon: "pi pi-comments" },
+  { to: "/categories", label: "nav.categories", icon: "pi pi-tags" },
   { to: "/documents", label: "nav.documents", icon: "pi pi-file" },
   { to: "/upload", label: "nav.upload", icon: "pi pi-upload" },
-  { to: "/categories", label: "nav.categories", icon: "pi pi-tags" },
-  { to: "/chat", label: "nav.chat", icon: "pi pi-comments" },
 ];
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {

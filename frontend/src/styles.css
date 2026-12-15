@@ -280,6 +280,60 @@ a {
 }
 
 /* --- tabelle e stati ------------------------------------------------------------ */
+.documents-layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.doc-views {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.doc-view {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.doc-view:hover {
+  background: var(--surface-hover);
+}
+
+.doc-view:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+
+.doc-view.active {
+  background: var(--highlight-bg);
+  color: var(--highlight-text-color);
+  font-weight: 600;
+}
+
+.doc-view-count {
+  margin-left: auto;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-view-count.alert {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -726,6 +780,15 @@ a {
 
 /* --- tablet e schermi stretti (FR-UI-006) ----------------------------------- */
 @media (max-width: 1024px) {
+  .documents-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .doc-views {
+    flex-flow: row wrap;
+  }
+
   .topnav {
     display: none;
   }

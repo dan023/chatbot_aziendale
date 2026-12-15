@@ -19,6 +19,7 @@ export function makeDoc(overrides: Partial<DocumentItem> = {}): DocumentItem {
       description: null,
       document_author: null,
       document_date: null,
+      ai_notes: null,
       tags: [],
       categories: [{ id: "c1", name: "Commerciale" }],
     },

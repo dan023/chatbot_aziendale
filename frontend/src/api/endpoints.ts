@@ -16,6 +16,7 @@ import type {
   ConversationDetail,
   DocumentFilters,
   DocumentItem,
+  DocumentSummary,
   Health,
   Message,
   MetadataInput,
@@ -60,6 +61,11 @@ export async function allCategories(): Promise<Category[]> {
 // --- documenti ---------------------------------------------------------------
 export const listDocuments = (filters: DocumentFilters, paging: Paging) =>
   request<Page<DocumentItem>>("/documents", { query: { ...filters, ...paging } });
+/** Conteggi per le viste dell'elenco: valgono gli altri filtri, non `status` e `recent_days`. */
+export const documentSummary = (filters: DocumentFilters) =>
+  request<DocumentSummary>("/documents/summary", {
+    query: { ...filters, status: undefined, recent_days: undefined },
+  });
 export const getDocument = (id: string) => request<DocumentItem>(`/documents/${id}`);
 export const updateDocument = (id: string, body: Partial<MetadataInput>) =>
   request<DocumentItem>(`/documents/${id}`, { method: "PATCH", body });
@@ -76,7 +82,7 @@ export function uploadDocument(
 ): { promise: Promise<DocumentItem>; abort: () => void } {
   const form = new FormData();
   form.append("file", file);
-  for (const key of ["title", "description", "document_author", "document_date"] as const) {
+  for (const key of ["title", "description", "document_author", "document_date", "ai_notes"] as const) {
     const value = metadata[key];
     if (value) form.append(key, value);
   }

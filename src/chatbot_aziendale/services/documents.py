@@ -9,7 +9,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from anyio import to_thread
@@ -34,6 +34,7 @@ from chatbot_aziendale.schemas.document import (
     DocumentFilters,
     DocumentMetadataIn,
     DocumentMetadataUpdate,
+    DocumentSummary,
 )
 from chatbot_aziendale.services import audit
 from chatbot_aziendale.services.file_validation import (
@@ -47,6 +48,7 @@ from chatbot_aziendale.storage.local import LocalFileStorage
 logger = logging.getLogger(__name__)
 
 _READ_CHUNK = 1024 * 1024
+RECENT_DAYS = 7  # vista "ultimi caricati" (FR-DOC-016)
 
 
 def _to_app_error(exc: FileValidationError) -> AppError:
@@ -154,6 +156,7 @@ async def upload_document(
             description=metadata.description,
             document_author=metadata.document_author,
             document_date=metadata.document_date,
+            ai_notes=metadata.ai_notes,
             tags=metadata.tags,
             categories=categories,
         )
@@ -206,6 +209,8 @@ def _filtered(filters: DocumentFilters) -> Select[tuple[Document]]:
         stmt = stmt.where(Document.status == filters.status)
     if filters.tag:
         stmt = stmt.where(Document.tags.contains([filters.tag.strip()]))
+    if filters.recent_days:
+        stmt = stmt.where(Document.created_at >= func.now() - timedelta(days=filters.recent_days))
     return stmt
 
 
@@ -219,6 +224,29 @@ async def list_documents(
         stmt.order_by(Document.created_at.desc(), Document.id).limit(limit).offset(offset)
     )
     return list(rows), total
+
+
+async def summarize_documents(
+    session: AsyncSession, filters: DocumentFilters, *, recent_days: int = RECENT_DAYS
+) -> DocumentSummary:
+    """FR-DOC-016: quanti documenti ci sono in ogni vista. Valgono gli altri filtri
+    (nome, categoria, ...), non `status` e `recent_days`, che sono le viste stesse."""
+    docs = _filtered(filters.model_copy(update={"status": None, "recent_days": None})).subquery()
+    recent = docs.c.created_at >= func.now() - timedelta(days=recent_days)
+    rows = await session.execute(
+        select(docs.c.status, func.count(), func.count().filter(recent)).group_by(docs.c.status)
+    )
+    by_status = dict.fromkeys(DocumentStatus, 0)
+    recent_total = 0
+    for status, count, recent_count in rows:
+        by_status[status] = count
+        recent_total += recent_count
+    return DocumentSummary(
+        total=sum(by_status.values()),
+        recent=recent_total,
+        recent_days=recent_days,
+        by_status=by_status,
+    )
 
 
 async def update_metadata(

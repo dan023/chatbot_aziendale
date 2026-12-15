@@ -16,6 +16,8 @@ MAX_TAGS = 30
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
+# Più corte della descrizione: occupano il contesto del modello a ogni domanda
+NotesText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
@@ -38,6 +40,7 @@ def _empty_to_none(v: str | None) -> str | None:
 
 OptShort = Annotated[ShortText | None, AfterValidator(_empty_to_none)]
 OptLong = Annotated[LongText | None, AfterValidator(_empty_to_none)]
+OptNotes = Annotated[NotesText | None, AfterValidator(_empty_to_none)]
 
 
 class DocumentMetadataIn(BaseModel):
@@ -47,6 +50,7 @@ class DocumentMetadataIn(BaseModel):
     description: OptLong = None
     document_author: OptShort = None
     document_date: date | None = None
+    ai_notes: OptNotes = None
     tags: Tags = []
     category_ids: CategoryIds = []
 
@@ -58,6 +62,7 @@ class DocumentMetadataUpdate(BaseModel):
     description: OptLong = None
     document_author: OptShort = None
     document_date: date | None = None
+    ai_notes: OptNotes = None
     tags: Tags | None = None
     category_ids: CategoryIds | None = None
 
@@ -87,6 +92,7 @@ class DocumentMetadataOut(BaseModel):
     description: str | None
     document_author: str | None
     document_date: date | None
+    ai_notes: str | None = Field(description="Note per l'assistente AI (FR-META-007)")
     tags: list[str]
     categories: list[CategoryRef]
 
@@ -126,6 +132,7 @@ class DocumentOut(BaseModel):
                 description=doc.description,
                 document_author=doc.document_author,
                 document_date=doc.document_date,
+                ai_notes=doc.ai_notes,
                 tags=list(doc.tags or []),
                 categories=[CategoryRef(id=c.id, name=c.name) for c in doc.categories],
             ),
@@ -153,3 +160,16 @@ class DocumentFilters(BaseModel):
     file_type: FileType | None = None
     status: DocumentStatus | None = None
     tag: Annotated[str | None, Field(max_length=50)] = None
+    recent_days: Annotated[
+        int | None,
+        Field(ge=1, le=365, description="Solo i caricati negli ultimi N giorni"),
+    ] = None
+
+
+class DocumentSummary(BaseModel):
+    """Conteggi per le viste dell'elenco (FR-DOC-016)."""
+
+    total: int
+    recent: int = Field(description="Caricati negli ultimi `recent_days` giorni")
+    recent_days: int
+    by_status: dict[DocumentStatus, int]

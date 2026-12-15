@@ -86,6 +86,7 @@ La priorità segue la scala: **Must** obbligatorio per la prima release, **Shoul
 | FR-DOC-013 | Must | L'utente autorizzato deve poter eliminare un documento; l'eliminazione deve rimuoverlo anche dall'indice usato dalla chat. |
 | FR-DOC-014 | Should | Il sistema dovrebbe rilevare i duplicati tramite hash del contenuto e avvisare prima di completare il caricamento. |
 | FR-DOC-015 | Should | L'utente dovrebbe poter ripetere l'indicizzazione di un documento in errore. |
+| FR-DOC-016 | Should | L'elenco dovrebbe offrire viste rapide con conteggio: tutti, ultimi caricati e documenti per stato di elaborazione. |
 
 ### 5.2 Categorie
 
@@ -107,6 +108,7 @@ La priorità segue la scala: **Must** obbligatorio per la prima release, **Shoul
 | FR-META-004 | Must | Il sistema deve distinguere i metadati calcolati e non modificabili da quelli modificabili dall'utente. |
 | FR-META-005 | Must | La modifica dei metadati deve essere validata e resa disponibile alla ricerca senza richiedere un nuovo caricamento. |
 | FR-META-006 | Should | Il sistema dovrebbe registrare chi ha modificato i metadati e quando. |
+| FR-META-007 | Should | L'utente dovrebbe poter associare a un documento note per l'assistente AI, usate sia per trovare il documento sia come contesto della risposta, e citate tra le fonti. |
 
 ### 5.4 Chat AI locale con Ollama
 
@@ -168,6 +170,7 @@ L'autenticazione è locale e usa utenti e credenziali memorizzati nel database a
 | :---- | :---- | :---- |
 | `POST` | `/api/v1/documents` | Carica documento e metadati iniziali. |
 | `GET` | `/api/v1/documents` | Elenca, cerca e filtra documenti. |
+| `GET` | `/api/v1/documents/summary` | Conta i documenti per stato e quelli caricati di recente. |
 | `GET` | `/api/v1/documents/{id}` | Restituisce scheda e stato. |
 | `PATCH` | `/api/v1/documents/{id}` | Aggiorna metadati modificabili. |
 | `DELETE` | `/api/v1/documents/{id}` | Elimina documento e indice associato. |
@@ -367,7 +370,7 @@ I valori numerici seguenti sono obiettivi proposti e devono essere confermati co
 | Gestione di chat AI e documentale | FR-DOC, FR-META, FR-AI |
 | Caricamento PDF, DOCX, XLSX e TXT | FR-DOC-001–009 |
 | Categorizzazione dei documenti | FR-CAT-001–005 |
-| Scheda metadati per documento | FR-META-001–006 |
+| Scheda metadati per documento | FR-META-001–007 |
 | Domande AI sui dati nei documenti | FR-AI-001–010 |
 | FastAPI per interrogazione esterna | FR-API-001–010 |
 | UI/UX con PrimeReact open source | FR-UI-001–008 |
