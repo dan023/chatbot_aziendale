@@ -16,6 +16,7 @@ import type {
   ConversationDetail,
   DocumentFilters,
   DocumentItem,
+  DocumentNote,
   DocumentSummary,
   Health,
   Message,
@@ -71,6 +72,20 @@ export const updateDocument = (id: string, body: Partial<MetadataInput>) =>
   request<DocumentItem>(`/documents/${id}`, { method: "PATCH", body });
 export const deleteDocument = (id: string) =>
   request<void>(`/documents/${id}`, { method: "DELETE" });
+
+/** Note aggiuntive, dalla più recente. */
+export const listNotes = (documentId: string, paging: Paging) =>
+  request<Page<DocumentNote>>(`/documents/${documentId}/notes`, { query: { ...paging } });
+export const addNote = (documentId: string, text: string) =>
+  request<DocumentNote>(`/documents/${documentId}/notes`, { method: "POST", body: { text } });
+export const updateNote = (documentId: string, noteId: string, text: string) =>
+  request<DocumentNote>(`/documents/${documentId}/notes/${noteId}`, {
+    method: "PATCH",
+    body: { text },
+  });
+export const deleteNote = (documentId: string, noteId: string) =>
+  request<void>(`/documents/${documentId}/notes/${noteId}`, { method: "DELETE" });
+
 export const reindexDocument = (id: string) =>
   request<DocumentItem>(`/documents/${id}/reindex`, { method: "POST" });
 

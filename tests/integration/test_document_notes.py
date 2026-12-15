@@ -5,12 +5,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from chatbot_aziendale.models import Document
-from chatbot_aziendale.services.search import LEADING_CHUNKS, search_chunks
+from chatbot_aziendale.models import Document, DocumentNote, Role
+from chatbot_aziendale.services.search import LEADING_CHUNKS, MAX_NOTE_HITS, search_chunks
 from tests.fakes import FakeLLMClient
+from tests.integration.conftest import CreateUser, Login
 from tests.integration.test_chat import ask, mario, new_chat, prompt_of, worker
 from tests.integration.test_documents import upload
 
@@ -85,6 +86,18 @@ async def test_note_makes_document_findable_without_reindexing(
     assert await search_chunks(db_session, "rimborso trasferta", limit=5) == []
 
 
+async def test_chat_answers_when_only_the_note_matches(
+    api: httpx.AsyncClient, mario: Headers, worker, fake_llm: FakeLLMClient
+):
+    await upload(api, mario, "tabella.txt", b"Roma 120. Milano 150.", ai_notes="Costi trasferte")
+    await worker.drain()
+    chat = await new_chat(api, mario)
+    resp = await ask(api, mario, chat, "Quali sono i costi di trasferta?")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["assistant_message"]["status"] == "complete"
+    assert "Milano 150" in prompt_of(fake_llm)
+
+
 async def test_note_search_respects_filters_and_status(
     api: httpx.AsyncClient, mario: Headers, worker, db_session: AsyncSession
 ):
@@ -102,6 +115,128 @@ async def test_note_search_respects_filters_and_status(
     assert await found() == {a["id"], b["id"]}
     assert await found(document_ids=[uuid.UUID(b["id"])]) == {b["id"]}
     assert await found(category_ids=[uuid.UUID(cat)]) == {a["id"]}
+
+
+# --- Note aggiuntive ---
+
+
+async def _add(api: httpx.AsyncClient, headers: Headers, doc_id: str, text: str) -> dict:
+    resp = await api.post(f"{DOCS}/{doc_id}/notes", json={"text": text}, headers=headers)
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+@pytest.fixture
+async def anna(create_user: CreateUser, login: Login) -> Headers:
+    await create_user("anna")
+    return await login("anna")
+
+
+async def test_many_notes_each_with_author_and_date(
+    api: httpx.AsyncClient, mario: Headers, anna: Headers
+):
+    doc = await upload(api, mario, "listino.txt", b"Contenuto", ai_notes="Principale")
+    first = await _add(api, mario, doc["id"], "  Prima nota  ")
+    assert first["text"] == "Prima nota"
+    assert first["author"]["username"] == "mario"
+    assert first["created_at"]
+    await _add(api, anna, doc["id"], "Seconda nota")
+
+    body = (await api.get(f"{DOCS}/{doc['id']}/notes", headers=mario)).json()
+    assert body["total"] == 2
+    assert [(n["text"], n["author"]["username"]) for n in body["items"]] == [
+        ("Seconda nota", "anna"),
+        ("Prima nota", "mario"),
+    ]
+    # La nota principale resta separata
+    detail = (await api.get(f"{DOCS}/{doc['id']}", headers=mario)).json()
+    assert detail["metadata"]["ai_notes"] == "Principale"
+
+
+async def test_author_edits_admin_can_only_delete(
+    api: httpx.AsyncClient, mario: Headers, anna: Headers, create_user: CreateUser, login: Login
+):
+    await create_user("capo", role=Role.ADMIN)
+    admin = await login("capo")
+    doc = await upload(api, mario, "listino.txt", b"Contenuto")
+    created = await _add(api, anna, doc["id"], "Nota di Anna")
+    url = f"{DOCS}/{doc['id']}/notes/{created['id']}"
+
+    # Nemmeno chi ha caricato il documento o un admin può riscrivere la nota di un altro
+    for other in (mario, admin):
+        assert (await api.patch(url, json={"text": "x"}, headers=other)).status_code == 403
+    assert (await api.delete(url, headers=mario)).status_code == 403
+
+    edited = (await api.patch(url, json={"text": "Corretta"}, headers=anna)).json()
+    assert edited["text"] == "Corretta"
+    assert edited["created_at"] == created["created_at"]
+    assert edited["updated_at"] > created["updated_at"]
+
+    assert (await api.delete(url, headers=admin)).status_code == 204
+    assert (await api.delete(url, headers=admin)).status_code == 404
+
+
+async def test_notes_validation_and_not_found(api: httpx.AsyncClient, mario: Headers):
+    doc = await upload(api, mario, "a.txt", b"Uno")
+    other = await upload(api, mario, "b.txt", b"Due")
+    url = f"{DOCS}/{doc['id']}/notes"
+    for text in ("   ", "x" * 2001):
+        assert (await api.post(url, json={"text": text}, headers=mario)).status_code == 422
+    missing = f"{DOCS}/{uuid.uuid4()}/notes"
+    assert (await api.get(missing, headers=mario)).status_code == 404
+    assert (await api.post(missing, json={"text": "x"}, headers=mario)).status_code == 404
+    # Una nota si raggiunge solo dal suo documento
+    created = await _add(api, mario, doc["id"], "Nota")
+    wrong = f"{DOCS}/{other['id']}/notes/{created['id']}"
+    assert (await api.delete(wrong, headers=mario)).status_code == 404
+    assert (await api.get(url)).status_code == 401
+
+
+async def test_deleting_document_removes_its_notes(
+    api: httpx.AsyncClient, mario: Headers, db_session: AsyncSession
+):
+    doc = await upload(api, mario, "a.txt", b"Uno")
+    await _add(api, mario, doc["id"], "Nota")
+    assert (await api.delete(f"{DOCS}/{doc['id']}", headers=mario)).status_code == 204
+    assert await db_session.scalar(select(func.count()).select_from(DocumentNote)) == 0
+
+
+async def test_additional_notes_reach_the_model_with_author_and_date(
+    api: httpx.AsyncClient, mario: Headers, anna: Headers, worker, fake_llm: FakeLLMClient
+):
+    doc = await upload(
+        api, mario, "listino.txt", b"Il prezzo delle penne e' 1,50 euro.", ai_notes="IVA esclusa."
+    )
+    await worker.drain()
+    await _add(api, mario, doc["id"], "Sconto del 5% ai rivenditori.")
+    await _add(api, anna, doc["id"], "Sconto salito al 10%.")
+
+    chat = await new_chat(api, mario)
+    answer = (await ask(api, mario, chat, "Prezzo delle penne?")).json()["assistant_message"]
+    _, main, oldest, newest = answer["sources"]  # la più recente per ultima
+    assert main["excerpt"] == "IVA esclusa."
+    assert newest["excerpt"] == "Sconto salito al 10%."
+    assert newest["location"].startswith("nota di anna del ")
+    assert oldest["location"].startswith("nota di mario del ")
+    assert 'posizione="nota di anna del ' in prompt_of(fake_llm)
+
+
+async def test_additional_notes_are_searchable_without_hiding_the_text(
+    api: httpx.AsyncClient, mario: Headers, worker, db_session: AsyncSession
+):
+    doc = await upload(api, mario, "tabella.txt", b"Roma 120. Milano 150.")
+    await worker.drain()
+    for n in range(8):
+        await _add(api, mario, doc["id"], f"Rimborsi trasferte, revisione {n}")
+
+    # Trovato solo dalle note: un solo inizio del documento, non uno per nota
+    hits = await search_chunks(db_session, "rimborso trasferta", limit=3)
+    assert [h.is_note for h in hits] == [True, False] + [True] * (MAX_NOTE_HITS - 1)
+    assert hits[0].note_author == "mario" and hits[0].note_date is not None
+
+    # Le note non consumano i posti riservati ai frammenti
+    hits = await search_chunks(db_session, "rimborso trasferta Milano", limit=1)
+    assert sum(not h.is_note for h in hits) == 1
 
 
 # --- Viste dell'elenco ---

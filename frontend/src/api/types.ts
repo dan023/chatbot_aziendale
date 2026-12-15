@@ -85,6 +85,15 @@ export interface DocumentItem {
   metadata_updated_by: Ref | null;
 }
 
+/** Nota aggiuntiva di un documento: autore e date li assegna il backend. */
+export interface DocumentNote {
+  id: string;
+  text: string;
+  author: Ref | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DocumentFilters {
   q?: string;
   category_id?: string;

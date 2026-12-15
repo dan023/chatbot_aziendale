@@ -17,7 +17,8 @@ MAX_TAGS = 30
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]
 # Più corte della descrizione: occupano il contesto del modello a ogni domanda
-NotesText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+MAX_NOTE_CHARS = 2000
+NotesText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_NOTE_CHARS)]
 Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 

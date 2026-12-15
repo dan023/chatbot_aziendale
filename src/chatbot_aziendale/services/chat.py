@@ -37,7 +37,7 @@ from chatbot_aziendale.models.chat import Conversation, Message, MessageRole, Me
 from chatbot_aziendale.models.document import Document
 from chatbot_aziendale.models.user import User
 from chatbot_aziendale.services import prompt
-from chatbot_aziendale.services.search import SearchHit, count_terms, search_chunks
+from chatbot_aziendale.services.search import SearchHit, count_terms, load_notes, search_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -361,7 +361,8 @@ async def run(
     ):
         hits = await _search(f"{previous}\n{prepared.question}")
         log["follow_up_search"] = True
-    context = prompt.select_context(hits, settings.rag_max_context_chars)
+    notes = await load_notes(session, {h.document_id for h in hits})
+    context = prompt.select_context(hits, settings.rag_max_context_chars, notes)
 
     # d. Nessuna fonte: nessuna chiamata a Ollama (FR-AI-005)
     if not context:

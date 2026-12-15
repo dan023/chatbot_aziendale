@@ -10,6 +10,7 @@ import * as api from "../api/endpoints";
 import type { DocumentItem, MetadataInput } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { canManageDocument } from "../auth/permissions";
+import { DocumentNotes } from "../components/DocumentNotes";
 import { ErrorState } from "../components/ErrorState";
 import { FileTypeIcon } from "../components/FileTypeIcon";
 import { MetadataForm } from "../components/MetadataForm";
@@ -169,37 +170,40 @@ export function DocumentDetailPage() {
       )}
 
       <div className="detail-grid">
-        <Card title={t("detail.metaSection")}>
-          <MetadataForm
-            idPrefix="detail"
-            value={form}
-            categories={categories.data ?? []}
-            categoriesLoading={categories.loading}
-            disabled={saving}
-            onChange={setEdits}
-          />
-          <div className="form-actions">
-            <Button
-              label={t("app.cancel")}
-              text
-              disabled={!dirty || saving}
-              onClick={() => setEdits(null)}
+        <div className="detail-main">
+          <Card title={t("detail.metaSection")}>
+            <MetadataForm
+              idPrefix="detail"
+              value={form}
+              categories={categories.data ?? []}
+              categoriesLoading={categories.loading}
+              disabled={saving}
+              onChange={setEdits}
             />
-            <Button
-              label={t("app.save")}
-              icon="pi pi-save"
-              loading={saving}
-              disabled={!dirty}
-              onClick={save}
-            />
-          </div>
-          {current.metadata_updated_by && (
-            <p className="muted small">
-              {t("detail.updatedBy")} {current.metadata_updated_by.username},{" "}
-              {formatDateTime(current.metadata_updated_at)}
-            </p>
-          )}
-        </Card>
+            <div className="form-actions">
+              <Button
+                label={t("app.cancel")}
+                text
+                disabled={!dirty || saving}
+                onClick={() => setEdits(null)}
+              />
+              <Button
+                label={t("app.save")}
+                icon="pi pi-save"
+                loading={saving}
+                disabled={!dirty}
+                onClick={save}
+              />
+            </div>
+            {current.metadata_updated_by && (
+              <p className="muted small">
+                {t("detail.updatedBy")} {current.metadata_updated_by.username},{" "}
+                {formatDateTime(current.metadata_updated_at)}
+              </p>
+            )}
+          </Card>
+          <DocumentNotes documentId={current.id} />
+        </div>
 
         <Card title={t("detail.fileSection")}>
           <dl className="info-list">

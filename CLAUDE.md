@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
-**La fonte di verità dei requisiti è [SRS.md](SRS.md)**: ogni funzionalità deve rispettarla e, dove possibile, citare l'ID del requisito (es. `FR-DOC-008`) in commit, PR e test.
+**La fonte di verità dei requisiti è [SRS.md](SRS.md)** (non si modifica e non si inventano nuovi ID): ogni funzionalità deve rispettarla e, dove possibile, citare l'ID del requisito (es. `FR-DOC-008`) in commit, PR e test.
 
 ## Vincoli non negoziabili (dall'SRS)
 
@@ -42,9 +42,9 @@ src/chatbot_aziendale/
   main.py            # crea l'app, monta i router sotto /api/v1, middleware, gestori di errore
   config.py          # Settings (pydantic-settings)
   dependencies.py    # dipendenze FastAPI: sessione DB, utente corrente, ruoli
-  routers/           # auth, users, documents, categories, chats, health (solo HTTP: niente logica)
+  routers/           # auth, users, documents, notes, categories, chats, health, metrics (solo HTTP: niente logica)
   schemas/           # modelli Pydantic di richiesta e risposta
-  models/            # modelli SQLAlchemy (User, Document, Category, Chunk, Conversation, Message, AuditLog)
+  models/            # modelli SQLAlchemy (User, Document, DocumentNote, Category, Chunk, Conversation, Message, AuditLog)
   services/          # logica applicativa (documenti, categorie, chat/RAG, auth)
   storage/           # FileStorage (Protocol) + LocalFileStorage
   extraction/        # un estrattore per formato -> lista di frammenti con posizione (pagina/foglio/sezione)
@@ -105,10 +105,12 @@ ecosystem.config.cjs # pm2
   - Il limite di default si applica in `routers/__init__.py` a tutti i router tranne health e metriche.
   - Nei test è disattivato (`rate_limit_enabled=False` nella fixture `settings`); `tests/integration/test_rate_limit.py` lo riattiva sovrascrivendo `int_settings`.
   - Il proxy Vite usa `xfwd: true`, così uvicorn riceve l'IP reale da `X-Forwarded-For`, di cui si fida solo da `127.0.0.1`.
-- Note per l'AI (`documents.ai_notes`, FR-META-005):
-  - Indicizzate da una colonna calcolata `ai_notes_vector`: niente worker né reindicizzazione. `search_chunks` le cerca insieme ai frammenti (`SearchHit.is_note`, `chunk_id` = ID del documento).
-  - Se di un documento si trova solo la nota, si aggiungono i suoi primi `LEADING_CHUNKS` frammenti. Se si trova un frammento, `select_context` aggiunge la nota del documento, una volta sola ed entro `RAG_MAX_CONTEXT_CHARS`.
-  - Nel prompt sono dati come le altre fonti (posizione "nota sul documento"), mai istruzioni.
+- Note per l'AI (FR-META-005): una principale (`documents.ai_notes`) e N aggiuntive con autore e data (`document_notes`, `services/notes.py`, `/documents/{id}/notes`).
+  - Aggiuntive: chiunque le aggiunge, il testo lo modifica solo l'autore (nemmeno un admin), le eliminano autore e admin.
+  - Indicizzate da colonne calcolate: niente worker né reindicizzazione. `search_chunks` le cerca insieme ai frammenti (`SearchHit.is_note`) con un limite separato (`MAX_NOTE_HITS`), così non tolgono posto al testo.
+  - Se di un documento si trovano solo note, si aggiungono i suoi primi `LEADING_CHUNKS` frammenti. `load_notes` + `select_context` aggiungono le note dei documenti usati, entro 1/`NOTES_SHARE` del contesto: prima le principali di tutti, poi le più recenti.
+  - Nel prompt vanno in **ordine cronologico**, la più recente per ultima: in caso di contraddizione qwen3.5 segue l'ultima che legge più che la data (misurato: 6/6 contro 1/6).
+  - Sono dati come le altre fonti, mai istruzioni. Il testo non finisce nell'audit né nei log.
 - `/documents/summary` (FR-DOC-011): conteggi delle viste; applica i filtri dell'elenco tranne `status` e `recent_days`. Va dichiarato prima di `/{document_id}`.
 - Ricerca (`services/search.py`): radici della domanda in **OR** (non `websearch_to_tsquery`, che richiede tutte le parole), ranking `ts_rank_cd`, solo documenti `ready`. Config full-text `italian` fissata nella colonna calcolata: cambiarla richiede una migrazione.
 
