@@ -140,16 +140,26 @@ Due modi: **con pm2** (un solo comando, processi in background riavviati in caso
 ### Con pm2
 
 ```bash
-pm2 start ecosystem.config.cjs     # avvia api (8000), worker e frontend (5173)
+pm2 start ecosystem.config.cjs     # avvia ollama (11434), api (8000), worker e frontend (5173)
 pm2 status                         # stato dei processi
 pm2 logs                           # log in tempo reale (anche in logs/*.log)
-pm2 logs worker                    # solo un processo
+pm2 logs ollama                    # solo le chiamate alle API di Ollama
+pm2 logs api                       # solo le API del backend
+pm2 monit                          # CPU, memoria e log, un processo alla volta
 pm2 restart api                    # dopo una modifica al codice o al .env
 pm2 stop all                       # ferma tutto (chiusura pulita del worker)
 pm2 delete all                     # rimuove i processi dall'elenco di pm2
 ```
 
 La configurazione è in `ecosystem.config.cjs`. L'API ascolta su `127.0.0.1:8000` senza ricaricamento automatico; il frontend su `127.0.0.1:5173` con il server di sviluppo di Vite, che si aggiorna da solo quando cambia il codice. Le impostazioni dell'applicazione restano nel `.env`: dopo averle cambiate serve `pm2 restart all`.
+
+**Ollama sotto pm2.** Il processo `ollama` esegue `ollama serve`, quindi un server già avviato va prima fermato (`Ctrl+C` nel suo terminale, oppure `sudo systemctl stop ollama`): due server sulla porta 11434 non convivono e quello di pm2 finirebbe in `errored`. Se Ollama è gestito da altro o sta su un'altra macchina: `PM2_OLLAMA=0 pm2 start ecosystem.config.cjs`. `pm2 restart ollama` scarica il modello dalla memoria: la prima domanda dopo sarà lenta.
+
+| Che cosa | Dove |
+| :--- | :--- |
+| Chiamate alle API di Ollama: stato, durata, percorso | `pm2 logs ollama`, `logs/ollama.log` (righe `[GIN]`) |
+| Richieste alle API del backend e relativo `llm_call` | `pm2 logs api`, `logs/api.out.log` |
+| CPU e memoria | `pm2 monit`. Per `ollama` è il solo server: il modello gira in un processo figlio, da vedere con `ollama ps` |
 
 **Versione ottimizzata del frontend** (più leggera, senza strumenti di sviluppo):
 
@@ -373,6 +383,7 @@ Oltre il limite l'API risponde **429** `rate_limited`, con l'header `Retry-After
 | La pagina web è bianca o dice che il server non è raggiungibile | l'API non è avviata (`pm2 status`), oppure il frontend punta a un altro indirizzo (`API_URL`) |
 | Il frontend non parte: `Port 5173 is already in use` | c'è già un `npm run dev` attivo: fermarlo, poi `pm2 restart frontend` |
 | `pm2 status` mostra `errored` o tanti riavvii (↺) | leggere `pm2 logs <nome> --lines 50` o `logs/<nome>.err.log`: di solito `.env` incompleto, database spento o dipendenze non installate (`uv sync`) |
+| pm2: `ollama` in `errored`, `address already in use` in `logs/ollama.log` | Ollama è già avviato fuori da pm2: fermarlo e poi `pm2 restart ollama`, oppure usare `PM2_OLLAMA=0` (§7) |
 | pm2: porta 8000 già in uso | c'è ancora un `fastapi dev` avviato a mano: fermarlo, poi `pm2 restart api` |
 | Documento in `error`: "Nessun testo estraibile" | PDF scansionato (immagini): l'OCR non è previsto nella prima release |
 | Upload rifiutato con 415 o 422 | formato non ammesso, oppure estensione che non corrisponde al contenuto reale (es. un DOCX rinominato in `.pdf`) |

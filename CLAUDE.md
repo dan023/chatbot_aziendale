@@ -31,7 +31,7 @@ Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
 | Metriche | `prometheus-client`, registro per istanza dell'app, `/api/v1/metrics` (admin o `METRICS_TOKEN`) |
 | Logging | JSON strutturato con request/correlation ID (middleware) |
 | Frontend | React 19 + TypeScript + Vite + **PrimeReact 10** (MIT) + react-router 7 in `frontend/` |
-| Processi | **pm2** tramite `ecosystem.config.cjs`: `api`, `worker`, `frontend` |
+| Processi | **pm2** tramite `ecosystem.config.cjs`: `ollama`, `api`, `worker`, `frontend` |
 | Test | `pytest`, `pytest-asyncio`, `httpx.AsyncClient`; frontend con `vitest` + Testing Library |
 | Qualità | `ruff` (lint + format), `mypy` o `pyright` sul backend |
 
@@ -92,7 +92,7 @@ ecosystem.config.cjs # pm2
 - Chat (`services/chat.py`): `prepare` valida (errori 4xx normali), `run` è un generatore di eventi usato sia per SSE (`?stream=true`) sia per la risposta JSON. La domanda si salva per prima; senza fonti non si chiama Ollama (`no_sources`); errori LLM → messaggio `error` con `error_code` e HTTP 502/503/504, conversazione integra. Ricerca con la sola domanda, poi con la precedente solo se la domanda è breve (≤ `FOLLOW_UP_MAX_TERMS` termini) e non ha trovato nulla.
 - SSE: restituendo `EventSourceResponse(generatore)` a mano bisogna produrre byte con `fastapi.sse.format_sse_event`; gli oggetti `ServerSentEvent` vengono serializzati solo se l'endpoint stesso è il generatore.
 - `httpx.ASGITransport` bufferizza l'intera risposta: per verificare lo streaming reale serve un server uvicorn vero.
-- pm2 (`ecosystem.config.cjs`): `interpreter: "none"` con `uv run --no-sync`; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
+- pm2 (`ecosystem.config.cjs`): processo `ollama` (`ollama serve`, log `logs/ollama.log`, escluso con `PM2_OLLAMA=0`) separato da `api`; `interpreter: "none"` con gli eseguibili di `.venv/bin`, non `uv run`, altrimenti pm2 misura CPU e memoria dell'involucro; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
 - Guida utente all'avvio: `docs/AVVIO.md` — aggiornarla quando cambiano comandi, variabili o processi.
 - Osservabilità:
   - `services/monitoring.py` contiene i controlli usati sia da `/health` sia da `/metrics`. Gli stati che vivono nel DB (documenti per stato, coda, worker) si leggono al momento della richiesta, così valgono anche per il worker, che è un processo separato.
@@ -146,7 +146,7 @@ uv run fastapi dev                                   # API su :8000, docs su /ap
 uv run python -m chatbot_aziendale.worker            # worker di indicizzazione
 cd frontend && npm install && npm run dev            # UI su :5173 (proxy /api -> :8000)
 
-# Con pm2 (api + worker + frontend)
+# Con pm2 (ollama + api + worker + frontend)
 pm2 start ecosystem.config.cjs
 pm2 logs | pm2 status | pm2 stop all
 
