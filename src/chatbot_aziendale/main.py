@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/v1/docs" if docs else None,
         redoc_url=None,
     )
+    app.state.settings = settings
 
     app.add_middleware(
         CORSMiddleware,

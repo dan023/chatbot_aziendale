@@ -18,6 +18,7 @@ def settings(tmp_path: Path) -> Settings:
         app_env="test",
         storage_dir=tmp_path / "storage",
         ollama_model="fake-model",
+        jwt_secret="test-secret-che-e-lungo-almeno-32-byte",
     )
 
 

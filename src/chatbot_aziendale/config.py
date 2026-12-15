@@ -46,8 +46,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_prod_secrets(self) -> Settings:
-        if self.app_env == "prod" and self.jwt_secret.get_secret_value() in {"", "change-me"}:
-            raise ValueError("JWT_SECRET deve essere impostato in produzione")
+        secret = self.jwt_secret.get_secret_value()
+        if self.app_env == "prod" and (secret == "change-me" or len(secret) < 32):  # noqa: S105
+            raise ValueError("In produzione JWT_SECRET deve avere almeno 32 caratteri")
         return self
 
     @property
