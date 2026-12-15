@@ -22,7 +22,7 @@ interface Props extends View {
   onSelect: (view: View) => void;
 }
 
-/** Viste laterali dell'elenco (FR-DOC-016): una alla volta, combinabili con gli altri filtri. */
+/** Viste laterali dell'elenco (FR-DOC-011): una alla volta, combinabili con gli altri filtri. */
 export function DocumentViews({ status, recentDays, summary, onSelect }: Props) {
   const count = (view: View) => {
     if (!summary) return undefined;

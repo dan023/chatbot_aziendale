@@ -59,7 +59,7 @@ def location_label(hit: SearchHit) -> str:
 
 def select_context(hits: list[SearchHit], max_chars: int) -> list[SearchHit]:
     """Mantiene i frammenti più pertinenti entro il limite di contesto. Ogni documento
-    usato porta con sé la propria nota per l'AI (FR-META-007), una volta sola."""
+    usato porta con sé la propria nota per l'AI (FR-META-005), una volta sola."""
     selected: list[SearchHit] = []
     noted: set[uuid.UUID] = set()
     used = 0

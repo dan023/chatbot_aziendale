@@ -48,7 +48,7 @@ from chatbot_aziendale.storage.local import LocalFileStorage
 logger = logging.getLogger(__name__)
 
 _READ_CHUNK = 1024 * 1024
-RECENT_DAYS = 7  # vista "ultimi caricati" (FR-DOC-016)
+RECENT_DAYS = 7  # vista "ultimi caricati" (FR-DOC-011)
 
 
 def _to_app_error(exc: FileValidationError) -> AppError:
@@ -229,7 +229,7 @@ async def list_documents(
 async def summarize_documents(
     session: AsyncSession, filters: DocumentFilters, *, recent_days: int = RECENT_DAYS
 ) -> DocumentSummary:
-    """FR-DOC-016: quanti documenti ci sono in ogni vista. Valgono gli altri filtri
+    """FR-DOC-011: quanti documenti ci sono in ogni vista. Valgono gli altri filtri
     (nome, categoria, ...), non `status` e `recent_days`, che sono le viste stesse."""
     docs = _filtered(filters.model_copy(update={"status": None, "recent_days": None})).subquery()
     recent = docs.c.created_at >= func.now() - timedelta(days=recent_days)

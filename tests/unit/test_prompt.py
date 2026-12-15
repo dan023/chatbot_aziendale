@@ -79,7 +79,7 @@ def test_context_respects_char_budget_but_keeps_first() -> None:
     assert select_context([], 1000) == []
 
 
-# --- Note per l'AI (FR-META-007) ---
+# --- Note per l'AI (FR-META-005) ---
 
 
 def test_note_travels_with_its_document_once() -> None:

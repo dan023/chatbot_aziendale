@@ -1,4 +1,4 @@
-"""Note per l'AI e viste dell'elenco documenti (FR-META-007, FR-DOC-016)."""
+"""Note per l'AI e viste dell'elenco documenti (FR-META-005, FR-DOC-011)."""
 
 import uuid
 from datetime import UTC, datetime, timedelta

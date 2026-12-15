@@ -105,11 +105,11 @@ ecosystem.config.cjs # pm2
   - Il limite di default si applica in `routers/__init__.py` a tutti i router tranne health e metriche.
   - Nei test è disattivato (`rate_limit_enabled=False` nella fixture `settings`); `tests/integration/test_rate_limit.py` lo riattiva sovrascrivendo `int_settings`.
   - Il proxy Vite usa `xfwd: true`, così uvicorn riceve l'IP reale da `X-Forwarded-For`, di cui si fida solo da `127.0.0.1`.
-- Note per l'AI (`documents.ai_notes`, FR-META-007):
+- Note per l'AI (`documents.ai_notes`, FR-META-005):
   - Indicizzate da una colonna calcolata `ai_notes_vector`: niente worker né reindicizzazione. `search_chunks` le cerca insieme ai frammenti (`SearchHit.is_note`, `chunk_id` = ID del documento).
   - Se di un documento si trova solo la nota, si aggiungono i suoi primi `LEADING_CHUNKS` frammenti. Se si trova un frammento, `select_context` aggiunge la nota del documento, una volta sola ed entro `RAG_MAX_CONTEXT_CHARS`.
   - Nel prompt sono dati come le altre fonti (posizione "nota sul documento"), mai istruzioni.
-- `/documents/summary` (FR-DOC-016): conteggi delle viste; applica i filtri dell'elenco tranne `status` e `recent_days`. Va dichiarato prima di `/{document_id}`.
+- `/documents/summary` (FR-DOC-011): conteggi delle viste; applica i filtri dell'elenco tranne `status` e `recent_days`. Va dichiarato prima di `/{document_id}`.
 - Ricerca (`services/search.py`): radici della domanda in **OR** (non `websearch_to_tsquery`, che richiede tutte le parole), ranking `ts_rank_cd`, solo documenti `ready`. Config full-text `italian` fissata nella colonna calcolata: cambiarla richiede una migrazione.
 
 ### Convenzioni frontend

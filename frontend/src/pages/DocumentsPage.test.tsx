@@ -96,7 +96,7 @@ describe("DocumentsPage", () => {
     expect(screen.queryByRole("button", { name: "Elimina" })).not.toBeInTheDocument();
   });
 
-  it("viste laterali con conteggi, una alla volta e combinate con gli altri filtri (FR-DOC-016)", async () => {
+  it("viste laterali con conteggi, una alla volta e combinate con gli altri filtri (FR-DOC-011)", async () => {
     const { calls } = mockApi({ ...base, "GET /api/v1/documents": page([makeDoc()]) });
     renderApp(<DocumentsPage />, { route: "/?category_id=c1" });
     const views = await screen.findByRole("navigation", { name: "Viste" });

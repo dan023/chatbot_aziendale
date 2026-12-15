@@ -107,7 +107,7 @@ class Document(UUIDPkMixin, TimestampMixin, Base):
     document_author: Mapped[str | None] = mapped_column(String(255))
     document_date: Mapped[date | None] = mapped_column(Date)
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(50)), default=list)
-    # FR-META-007: informazioni sul documento scritte dagli utenti per l'assistente AI.
+    # FR-META-005: informazioni sul documento scritte dagli utenti per l'assistente AI.
     # L'indice è calcolato dal database: una nota vale appena salvata, senza reindicizzare.
     ai_notes: Mapped[str | None] = mapped_column(Text)
     ai_notes_vector: Mapped[str] = mapped_column(

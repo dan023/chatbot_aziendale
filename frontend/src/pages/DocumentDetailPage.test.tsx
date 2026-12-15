@@ -52,7 +52,7 @@ describe("DocumentDetailPage (FR-META-*, AC-003)", () => {
     expect(screen.getByRole("button", { name: "Reindicizza" })).toBeInTheDocument();
   });
 
-  it("salva le note per l'AI (FR-META-007)", async () => {
+  it("salva le note per l'AI (FR-META-005)", async () => {
     const { calls } = mockApi({
       "GET /api/v1/auth/me": USER,
       "GET /api/v1/categories": page([CATEGORY]),

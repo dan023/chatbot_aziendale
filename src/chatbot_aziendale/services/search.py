@@ -39,7 +39,7 @@ class SearchHit:
 # S608: nel testo SQL finiscono solo costanti del codice (FTS_CONFIG, _BY_*); la domanda
 # dell'utente e gli ID passano sempre come parametri.
 #
-# Oltre ai frammenti si cercano le note per l'AI (FR-META-007): una nota trovata è un
+# Oltre ai frammenti si cercano le note per l'AI (FR-META-005): una nota trovata è un
 # risultato a sé, con l'ID del documento al posto di quello del frammento.
 _QUERY = f"""
 WITH q AS (

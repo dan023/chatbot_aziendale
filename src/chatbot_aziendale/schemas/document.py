@@ -92,7 +92,7 @@ class DocumentMetadataOut(BaseModel):
     description: str | None
     document_author: str | None
     document_date: date | None
-    ai_notes: str | None = Field(description="Note per l'assistente AI (FR-META-007)")
+    ai_notes: str | None = Field(description="Note per l'assistente AI (FR-META-005)")
     tags: list[str]
     categories: list[CategoryRef]
 
@@ -167,7 +167,7 @@ class DocumentFilters(BaseModel):
 
 
 class DocumentSummary(BaseModel):
-    """Conteggi per le viste dell'elenco (FR-DOC-016)."""
+    """Conteggi per le viste dell'elenco (FR-DOC-011)."""
 
     total: int
     recent: int = Field(description="Caricati negli ultimi `recent_days` giorni")
