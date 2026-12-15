@@ -27,6 +27,7 @@ pm2 start ecosystem.config.cjs                # API + worker + frontend (oppure 
 - Interfaccia web: http://localhost:5173
 - Documentazione interattiva: http://localhost:8000/api/v1/docs
 - Stato del servizio: http://localhost:8000/api/v1/health
+- Metriche Prometheus: http://localhost:8000/api/v1/metrics (admin o `METRICS_TOKEN`; log, metriche e limiti di richieste sono descritti nel §12 di [docs/AVVIO.md](docs/AVVIO.md))
 
 ## Test
 

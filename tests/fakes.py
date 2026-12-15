@@ -1,5 +1,7 @@
 """Implementazioni finte delle interfacce applicative, usate al posto dei servizi reali."""
 
+from __future__ import annotations
+
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -58,21 +60,47 @@ class FakeLLMClient:
         self.closed = True
 
 
-class _FakeSession:
-    def __init__(self, fail: bool) -> None:
-        self._fail = fail
+class _FakeResult:
+    def __init__(self, row: tuple[Any, ...]) -> None:
+        self._row = row
 
-    async def execute(self, *_: Any, **__: Any) -> None:
-        if self._fail:
+    def one(self) -> tuple[Any, ...]:
+        return self._row
+
+    def scalar(self) -> Any:
+        return self._row[0]
+
+
+class _FakeSession:
+    """Risponde solo alle query di monitoraggio (health check)."""
+
+    def __init__(self, db: FakeDatabase) -> None:
+        self._db = db
+
+    async def execute(self, statement: Any, *_: Any, **__: Any) -> _FakeResult:
+        if self._db.fail:
             raise ConnectionError("db down")
+        sql = str(statement)
+        if "document_chunks" in sql and not self._db.index_ok:
+            raise RuntimeError("indice non disponibile")
+        if "worker_heartbeats" in sql:
+            return _FakeResult((self._db.workers_alive, 0, 0))
+        return _FakeResult((1,))
+
+    async def rollback(self) -> None:
+        pass
 
 
 class FakeDatabase:
-    def __init__(self, *, fail: bool = False) -> None:
-        self._fail = fail
+    def __init__(
+        self, *, fail: bool = False, index_ok: bool = True, workers_alive: int = 1
+    ) -> None:
+        self.fail = fail
+        self.index_ok = index_ok
+        self.workers_alive = workers_alive
 
     async def session(self) -> AsyncIterator[_FakeSession]:
-        yield _FakeSession(self._fail)
+        yield _FakeSession(self)
 
     async def dispose(self) -> None:
         pass

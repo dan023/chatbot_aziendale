@@ -78,7 +78,9 @@ export function parseApiError(status: number, body: unknown, requestId: string |
         ? t("errors.forbidden")
         : status === 404
           ? t("errors.notFound")
-          : status >= 502 && status <= 504
+          : status === 429
+            ? t("errors.rateLimited")
+            : status >= 502 && status <= 504
             ? t("errors.network")
             : t("errors.generic");
   return new ApiError(status, "http_error", fallback, requestId);

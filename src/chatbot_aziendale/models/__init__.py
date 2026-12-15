@@ -12,6 +12,7 @@ from chatbot_aziendale.models.document import (
     document_categories,
 )
 from chatbot_aziendale.models.user import Role, User
+from chatbot_aziendale.models.worker import WorkerHeartbeat
 
 __all__ = [
     "AuditLog",
@@ -27,5 +28,6 @@ __all__ = [
     "MessageStatus",
     "Role",
     "User",
+    "WorkerHeartbeat",
     "document_categories",
 ]

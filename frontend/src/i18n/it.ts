@@ -167,6 +167,7 @@ export const it = {
     unauthorized: "Credenziali non valide.",
     forbidden: "Non hai i permessi per questa operazione.",
     notFound: "Elemento non trovato.",
+    rateLimited: "Troppe richieste ravvicinate: attendi qualche istante e riprova.",
     requestId: "Codice richiesta: {id}",
   },
   units: {
