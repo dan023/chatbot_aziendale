@@ -25,11 +25,20 @@ class AppError(Exception):
     code = "bad_request"
     headers: dict[str, str] | None = None
 
-    def __init__(self, message: str, *, code: str | None = None, details: Any = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        details: Any = None,
+        status_code: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.message = message
         if code:
             self.code = code
+        if status_code:
+            self.status_code = status_code
         self.details = details
 
 

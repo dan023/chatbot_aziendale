@@ -91,3 +91,11 @@ async def search_chunks(
         stmt = stmt.bindparams(*(bindparam(name, expanding=True) for name in expanding))
     rows = (await session.execute(stmt, params)).all()
     return [SearchHit(*row) for row in rows if row.score >= min_score]
+
+
+async def count_terms(session: AsyncSession, query: str) -> int:
+    """Termini significativi della domanda (radici, senza stopword)."""
+    stmt = text(
+        f"SELECT coalesce(array_length(tsvector_to_array(to_tsvector('{FTS_CONFIG}', :q)), 1), 0)"
+    )
+    return int(await session.scalar(stmt, {"q": query}) or 0)
