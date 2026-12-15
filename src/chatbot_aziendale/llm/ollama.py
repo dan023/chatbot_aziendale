@@ -19,6 +19,8 @@ _STATUS_TIMEOUT_S = 3.0
 class OllamaClient:
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self._model = settings.ollama_model
+        self._keep_alive = settings.ollama_keep_alive
+        self._load_timeout = settings.ollama_load_timeout_s
         self._http = httpx.AsyncClient(
             base_url=str(settings.ollama_base_url),
             timeout=settings.ollama_timeout_s,
@@ -44,6 +46,24 @@ class OllamaClient:
         if not available:
             logger.warning("ollama_model_missing", extra={"model": self._model})
         return LLMStatus(reachable=True, model_available=available)
+
+    async def warmup(self) -> bool:
+        """`/api/generate` senza prompt carica il modello e lo tiene in memoria per
+        `keep_alive`: la prima domanda degli utenti non paga i ~90 s di caricamento."""
+        if not self._model:
+            return False
+        try:
+            resp = await self._http.post(
+                "/api/generate",
+                json={"model": self._model, "keep_alive": self._keep_alive},
+                timeout=self._load_timeout,
+            )
+            resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("ollama_warmup_failed", extra={"error": type(exc).__name__})
+            return False
+        logger.info("ollama_warmup_done", extra={"model": self._model})
+        return True
 
     async def aclose(self) -> None:
         await self._http.aclose()

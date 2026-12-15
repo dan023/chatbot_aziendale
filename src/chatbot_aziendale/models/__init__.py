@@ -3,6 +3,7 @@
 from chatbot_aziendale.models.audit import AuditLog
 from chatbot_aziendale.models.base import Base
 from chatbot_aziendale.models.category import Category
+from chatbot_aziendale.models.chunk import Chunk
 from chatbot_aziendale.models.document import (
     Document,
     DocumentStatus,
@@ -15,6 +16,7 @@ __all__ = [
     "AuditLog",
     "Base",
     "Category",
+    "Chunk",
     "Document",
     "DocumentStatus",
     "FileType",

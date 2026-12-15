@@ -90,6 +90,11 @@ class Document(UUIDPkMixin, TimestampMixin, Base):
     )
     # Dettaglio diagnostico: completo solo per gli amministratori (SRS §6.1)
     error_detail: Mapped[str | None] = mapped_column(Text)
+    # Stato del job di indicizzazione (gestito dal worker)
+    index_attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    chunk_count: Mapped[int] = mapped_column(default=0, server_default="0")
     uploaded_by_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )

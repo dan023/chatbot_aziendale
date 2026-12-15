@@ -86,6 +86,9 @@ ecosystem.config.cjs # pm2
 - `DocumentOut` separa `file` (calcolato, sola lettura) da `metadata` (modificabile); `error_detail` è valorizzato solo per gli admin.
 - Eliminazione documento: consentita a chi l'ha caricato e agli admin. La riga si elimina in un'unica transazione (associazioni e frammenti vanno in `ON DELETE CASCADE`), il file su disco subito dopo.
 - File di test generati al volo da `tests/samples.py` (niente binari nel repo).
+- Indicizzazione (`services/indexing.py`): presa in carico con `FOR UPDATE SKIP LOCKED`, estrazione in thread fuori transazione, scrittura dei frammenti solo se il documento è ancora `processing` con lo stesso `index_attempts` (altrimenti il risultato si scarta). I job bloccati in `processing` oltre `WORKER_STALE_AFTER_S` tornano in coda fino a `WORKER_MAX_ATTEMPTS`.
+- Gli estrattori ricevono file **senza estensione** (nome interno UUID): aprirli via file handle quando la libreria controlla l'estensione (es. openpyxl).
+- Ricerca (`services/search.py`): radici della domanda in **OR** (non `websearch_to_tsquery`, che richiede tutte le parole), ranking `ts_rank_cd`, solo documenti `ready`. Config full-text `italian` fissata nella colonna calcolata: cambiarla richiede una migrazione.
 
 ### Convenzioni frontend
 
@@ -159,7 +162,7 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 2. ✅ `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
 3. ✅ `feature/categories`
 4. ✅ `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
-5. `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
+5. ✅ `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
 6. `feature/chat-rag` — client Ollama, retrieval, prompt, fonti, streaming, storico
 7. `chore/pm2` — `ecosystem.config.cjs`
 8. `feature/frontend-*` — login, documenti, categorie, chat
