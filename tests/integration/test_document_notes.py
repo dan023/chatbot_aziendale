@@ -218,7 +218,25 @@ async def test_additional_notes_reach_the_model_with_author_and_date(
     assert newest["excerpt"] == "Sconto salito al 10%."
     assert newest["location"].startswith("nota di anna del ")
     assert oldest["location"].startswith("nota di mario del ")
-    assert 'posizione="nota di anna del ' in prompt_of(fake_llm)
+    assert 'posizione="nota di anna" scritta_il="' in prompt_of(fake_llm)
+
+
+async def test_conflicting_notes_are_reported_to_the_model(
+    api: httpx.AsyncClient, mario: Headers, worker, fake_llm: FakeLLMClient
+):
+    doc = await upload(api, mario, "listino.txt", b"Birra 2,00. Cocktail 6,00.")
+    await worker.drain()
+    await _add(api, mario, doc["id"], "Sconto del 10% su tutto il listino")
+    await _add(api, mario, doc["id"], "Sconto del 10% solo sui cocktail")
+    fake_llm.relation = "conflitto"
+
+    chat = await new_chat(api, mario)
+    answer = (await ask(api, mario, chat, "Prezzo della birra?")).json()["assistant_message"]
+    assert len(fake_llm.comparisons) == 1
+    assert "Le note [2] e [3] sono in CONFLITTO" in prompt_of(fake_llm)
+    assert answer["status"] == "complete"
+    # Il confronto non è la risposta: i suoi parametri non vanno salvati con essa
+    assert "choices" not in answer.get("model_options", {})
 
 
 async def test_additional_notes_are_searchable_without_hiding_the_text(

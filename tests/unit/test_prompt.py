@@ -5,7 +5,11 @@ from dataclasses import replace
 from datetime import datetime
 
 from chatbot_aziendale.services.prompt import (
+    APPLY_NOTES,
+    CONFLICT,
     SYSTEM_PROMPT,
+    UPDATE,
+    NoteRelation,
     build_messages,
     location_label,
     select_context,
@@ -109,7 +113,7 @@ def test_notes_travel_with_their_document_once() -> None:
     assert location_label(main) == "nota sul documento"
     assert location_label(extra) == "nota di mario del 15/12/2026 09:30"
     user = build_messages("Prezzo?", selected, [])[-1]["content"]
-    assert 'posizione="nota di mario del 15/12/2026 09:30">\nSconto 10%' in user
+    assert 'posizione="nota di mario" scritta_il="15/12/2026 09:30">\nSconto 10%' in user
 
 
 def test_note_already_found_by_search_is_not_repeated() -> None:
@@ -149,3 +153,30 @@ def test_note_cannot_escape_its_block() -> None:
     user = build_messages("vera", selected, [])[-1]["content"]
     assert user.count("</fonte>") == 2
     assert user.count("<domanda>") == 1
+
+
+def test_note_rules_depend_on_the_comparison() -> None:
+    chunk = hit("Birra 2,00")
+    context = [
+        chunk,
+        note(chunk, "Sconto su tutto", author="mario"),
+        note(chunk, "Sconto solo cocktail", author="anna"),
+    ]
+
+    def user(*relations: NoteRelation) -> str:
+        return build_messages("Prezzo?", context, [], relations)[-1]["content"]
+
+    assert APPLY_NOTES not in build_messages("Prezzo?", [chunk], [])[-1]["content"]
+    assert APPLY_NOTES in user()
+    # In conflitto: nessuna delle due va applicata
+    conflict = user(NoteRelation(2, 3, CONFLICT))
+    assert "Le note [2] e [3] sono in CONFLITTO" in conflict
+    assert APPLY_NOTES not in conflict
+    # Le risposte precedenti potrebbero aver già scelto una delle due: restano le domande
+    history = [{"role": "user", "content": "prima"}, {"role": "assistant", "content": "ok"}]
+    messages = build_messages("Prezzo?", context, history, [NoteRelation(2, 3, CONFLICT)])
+    assert messages[1:-1] == history[:1]
+    # Aggiornata: la nota superata è marcata anche nel suo blocco
+    update = user(NoteRelation(2, 3, UPDATE))
+    assert APPLY_NOTES in update and "CONFLITTO" not in update
+    assert update.count('superata_da="3"') == 1

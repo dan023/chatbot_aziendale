@@ -29,9 +29,12 @@ class GenerationOptions:
     temperature: float
     num_ctx: int
     think: bool
+    # Se valorizzato, la risposta è una stringa JSON scelta tra queste
+    choices: tuple[str, ...] | None = None
 
     def as_dict(self) -> dict[str, object]:
-        return asdict(self)
+        """Parametri da salvare con la risposta."""
+        return {k: v for k, v in asdict(self).items() if v is not None}
 
 
 class LLMError(Exception):

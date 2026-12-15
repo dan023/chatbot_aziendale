@@ -85,7 +85,7 @@ class OllamaClient:
         Timeout: il primo pezzo può arrivare entro `ollama_load_timeout_s` (il modello
         potrebbe dover essere caricato in memoria), i successivi entro `ollama_timeout_s`.
         """
-        body = {
+        body: dict[str, object] = {
             "model": self._model,
             "messages": messages,
             "stream": True,
@@ -94,6 +94,8 @@ class OllamaClient:
             # Sovrascrivono i parametri del Modelfile (qwen3.5: temperature 1)
             "options": {"temperature": options.temperature, "num_ctx": options.num_ctx},
         }
+        if options.choices:
+            body["format"] = {"type": "string", "enum": list(options.choices)}
         timeout = httpx.Timeout(self._timeout, connect=5.0, read=self._load_timeout)
         try:
             request = self._http.stream("POST", "/api/chat", json=body, timeout=timeout)

@@ -37,6 +37,7 @@ from chatbot_aziendale.models.chat import Conversation, Message, MessageRole, Me
 from chatbot_aziendale.models.document import Document
 from chatbot_aziendale.models.user import User
 from chatbot_aziendale.services import prompt
+from chatbot_aziendale.services.note_conflicts import compare_notes
 from chatbot_aziendale.services.search import SearchHit, count_terms, load_notes, search_chunks
 
 logger = logging.getLogger(__name__)
@@ -381,14 +382,13 @@ async def run(
     await session.commit()
     yield SourcesSelected(answer.id, answer.sources)
 
-    messages = prompt.build_messages(
-        prepared.question,
-        context,
-        await _history(session, conv_id, user_msg, settings.chat_history_turns),
-    )
+    history = await _history(session, conv_id, user_msg, settings.chat_history_turns)
     parts: list[str] = []
     finished = False
     try:
+        # Conflitti tra le note: si cercano prima, il modello non li trova mentre risponde
+        relations = await compare_notes(llm, context, options)
+        messages = prompt.build_messages(prepared.question, context, history, relations)
         try:
             async for piece in llm.chat_stream(messages, options):
                 if not parts:
