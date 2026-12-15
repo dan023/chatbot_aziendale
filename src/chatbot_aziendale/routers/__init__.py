@@ -1,0 +1,8 @@
+"""Router delle API versionate (FR-API-001): tutto è montato sotto `/api/v1`."""
+
+from fastapi import APIRouter
+
+from chatbot_aziendale.routers import health
+
+api_router = APIRouter(prefix="/api/v1")
+api_router.include_router(health.router)
