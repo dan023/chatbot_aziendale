@@ -56,30 +56,6 @@ export function LoginPage() {
             <h1>{t("login.claim")}</h1>
             <p>{t("login.subtitle")}</p>
           </div>
-          {/* Esempio statico di risposta con fonte, per mostrare come lavora l'assistente */}
-          <div className="login-sample" aria-hidden="true">
-            <div className="msg msg-assistant">
-              <div className="avatar">
-                <BrandMark size={20} />
-              </div>
-              <div className="msg-body">
-                <div className="bubble">
-                  {t("login.sampleAnswer")}
-                  <span className="cite">1</span>.
-                </div>
-                <div className="evidence">
-                  <div className="evidence-title">{t("chat.sources")}</div>
-                  <div className="evidence-doc">
-                    <span className="evidence-doc-name">{t("login.sampleDocument")}</span>
-                    <span className="source-link">
-                      <span className="n">1</span>
-                      <span>{t("login.sampleLocation")}</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-        </div>
         </div>
       </div>
       <div className="login-form-side">

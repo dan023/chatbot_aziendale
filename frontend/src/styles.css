@@ -1667,23 +1667,6 @@ a {
   line-height: 24px;
 }
 
-.login-sample {
-  max-width: 30rem;
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.login-sample .bubble {
-  font-size: 14px;
-  line-height: 22px;
-}
-
-.login-sample .evidence {
-  margin-top: 12px;
-}
-
 .login-form-side {
   display: grid;
   place-items: center;
@@ -1778,10 +1761,6 @@ a {
 
   .login-intro {
     padding: 24px 20px 0;
-  }
-
-  .login-sample {
-    display: none;
   }
 
   .login-form-side {

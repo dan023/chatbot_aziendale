@@ -33,9 +33,6 @@ export const it = {
     subtitle:
       "Carica i documenti dell'azienda e fai domande: l'assistente risponde solo con ciò che c'è scritto e indica da dove l'ha preso.",
     claim: "Risposte dai vostri documenti, con la fonte",
-    sampleAnswer: "Il servizio di assistenza è incluso per i primi 24 mesi dalla consegna",
-    sampleDocument: "Condizioni generali di fornitura",
-    sampleLocation: "pagina 3",
     username: "Nome utente",
     password: "Password",
     submit: "Accedi",
