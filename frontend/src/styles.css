@@ -1957,3 +1957,12 @@ a {
   width: 32px;
   height: 32px;
 }
+
+/* Pulsanti di un modulo dentro una card: staccati dal campo sopra */
+.p-card-content > .form-actions {
+  margin-top: 20px;
+}
+
+.note .form-actions {
+  margin-top: 8px;
+}
