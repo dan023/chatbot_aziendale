@@ -13,7 +13,7 @@ import { canManageDocument } from "../auth/permissions";
 import { DocumentNotes } from "../components/DocumentNotes";
 import { ErrorState } from "../components/ErrorState";
 import { FileTypeIcon } from "../components/FileTypeIcon";
-import { MetadataForm } from "../components/MetadataForm";
+import { MetadataForm, withPendingTag } from "../components/MetadataForm";
 import { StatusTag } from "../components/StatusTag";
 import { useNotify } from "../components/ToastProvider";
 import { useAsync, useInterval } from "../hooks/useAsync";
@@ -38,6 +38,9 @@ export function DocumentDetailPage() {
   const categories = useAsync(api.allCategories, []);
   // Modifiche non ancora salvate (null = si mostrano i dati salvati, anche durante il polling)
   const [edits, setEdits] = useState<MetadataInput | null>(null);
+  const [pendingTag, setPendingTag] = useState("");
+  // cambia per ricreare il modulo e svuotare il testo rimasto nel campo dei tag
+  const [formKey, setFormKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -57,14 +60,22 @@ export function DocumentDetailPage() {
   if (!current) return null;
 
   const form = edits ?? toInput(current);
-  const dirty = edits !== null && JSON.stringify(edits) !== JSON.stringify(toInput(current));
+  const saved = JSON.stringify(toInput(current));
+  // un tag scritto ma non confermato con Invio è già una modifica
+  const dirty = JSON.stringify(withPendingTag(form, pendingTag)) !== saved;
+
+  function reset() {
+    setEdits(null);
+    setPendingTag("");
+    setFormKey((k) => k + 1);
+  }
 
   async function save() {
     setSaving(true);
     try {
-      const updated = await api.updateDocument(id, form);
+      const updated = await api.updateDocument(id, withPendingTag(form, pendingTag));
       doc.setData(updated);
-      setEdits(null);
+      reset();
       notify.success(t("detail.saved"));
     } catch (e) {
       notify.error(e);
@@ -188,12 +199,14 @@ export function DocumentDetailPage() {
         <div className="detail-side">
           <Card title={t("detail.metaSection")}>
             <MetadataForm
+              key={formKey}
               idPrefix="detail"
               value={form}
               categories={categories.data ?? []}
               categoriesLoading={categories.loading}
               disabled={saving}
               onChange={setEdits}
+              onPendingTagChange={setPendingTag}
             />
             <div className="form-actions">
               {current.metadata_updated_by && (
@@ -206,7 +219,7 @@ export function DocumentDetailPage() {
                 label={t("app.cancel")}
                 text
                 disabled={!dirty || saving}
-                onClick={() => setEdits(null)}
+                onClick={reset}
               />
               <Button
                 label={t("app.save")}
