@@ -12,6 +12,8 @@
     "lint": "eslint . && tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "primeicons": "^7.0.0",
     "primereact": "^10.9.9",
     "react": "^19.3.1",

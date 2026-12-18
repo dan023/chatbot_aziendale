@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -52,5 +52,23 @@ describe("CategoriesPage (FR-CAT-*)", () => {
       "href",
       "/documents?category_id=c1",
     );
+  });
+
+  it("mostra quanti documenti ha ogni categoria e lo dice prima di eliminarla (FR-CAT-004)", async () => {
+    const { calls } = mockApi({
+      "GET /api/v1/auth/me": USER,
+      "GET /api/v1/categories": page([{ ...CATEGORY, document_count: 3 }]),
+    });
+    renderApp(<CategoriesPage />);
+    expect(await screen.findByRole("link", { name: "3" })).toHaveAttribute(
+      "href",
+      "/documents?category_id=c1",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Elimina Commerciale" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/assegnata a 3 documenti/)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Annulla" }));
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   });
 });

@@ -16,6 +16,8 @@ import type {
   ConversationDetail,
   DocumentFilters,
   DocumentItem,
+  DocumentNote,
+  DocumentSummary,
   Health,
   Message,
   MetadataInput,
@@ -60,11 +62,30 @@ export async function allCategories(): Promise<Category[]> {
 // --- documenti ---------------------------------------------------------------
 export const listDocuments = (filters: DocumentFilters, paging: Paging) =>
   request<Page<DocumentItem>>("/documents", { query: { ...filters, ...paging } });
+/** Conteggi per le viste dell'elenco: valgono gli altri filtri, non `status` e `recent_days`. */
+export const documentSummary = (filters: DocumentFilters) =>
+  request<DocumentSummary>("/documents/summary", {
+    query: { ...filters, status: undefined, recent_days: undefined },
+  });
 export const getDocument = (id: string) => request<DocumentItem>(`/documents/${id}`);
 export const updateDocument = (id: string, body: Partial<MetadataInput>) =>
   request<DocumentItem>(`/documents/${id}`, { method: "PATCH", body });
 export const deleteDocument = (id: string) =>
   request<void>(`/documents/${id}`, { method: "DELETE" });
+
+/** Note aggiuntive, dalla più recente. */
+export const listNotes = (documentId: string, paging: Paging) =>
+  request<Page<DocumentNote>>(`/documents/${documentId}/notes`, { query: { ...paging } });
+export const addNote = (documentId: string, text: string) =>
+  request<DocumentNote>(`/documents/${documentId}/notes`, { method: "POST", body: { text } });
+export const updateNote = (documentId: string, noteId: string, text: string) =>
+  request<DocumentNote>(`/documents/${documentId}/notes/${noteId}`, {
+    method: "PATCH",
+    body: { text },
+  });
+export const deleteNote = (documentId: string, noteId: string) =>
+  request<void>(`/documents/${documentId}/notes/${noteId}`, { method: "DELETE" });
+
 export const reindexDocument = (id: string) =>
   request<DocumentItem>(`/documents/${id}/reindex`, { method: "POST" });
 
@@ -76,7 +97,7 @@ export function uploadDocument(
 ): { promise: Promise<DocumentItem>; abort: () => void } {
   const form = new FormData();
   form.append("file", file);
-  for (const key of ["title", "description", "document_author", "document_date"] as const) {
+  for (const key of ["title", "description", "document_author", "document_date", "ai_notes"] as const) {
     const value = metadata[key];
     if (value) form.append(key, value);
   }

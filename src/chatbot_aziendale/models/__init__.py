@@ -11,6 +11,7 @@ from chatbot_aziendale.models.document import (
     FileType,
     document_categories,
 )
+from chatbot_aziendale.models.note import DocumentNote
 from chatbot_aziendale.models.user import Role, User
 from chatbot_aziendale.models.worker import WorkerHeartbeat
 
@@ -21,6 +22,7 @@ __all__ = [
     "Chunk",
     "Conversation",
     "Document",
+    "DocumentNote",
     "DocumentStatus",
     "FileType",
     "Message",

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from chatbot_aziendale.core.errors import ConflictError, NotFoundError
 from chatbot_aziendale.models.category import Category
+from chatbot_aziendale.models.document import document_categories
 from chatbot_aziendale.models.user import User
 from chatbot_aziendale.schemas.category import CategoryCreate, CategoryUpdate
 from chatbot_aziendale.services import audit
@@ -21,15 +22,21 @@ def _escape_like(value: str) -> str:
 
 async def list_categories(
     session: AsyncSession, *, q: str | None, limit: int, offset: int
-) -> tuple[list[Category], int]:
-    stmt = select(Category)
+) -> tuple[list[tuple[Category, int]], int]:
+    """Categorie con il numero dei loro documenti."""
+    documents = (
+        select(func.count())
+        .where(document_categories.c.category_id == Category.id)
+        .scalar_subquery()
+    )
+    stmt = select(Category, documents)
     if q and q.strip():
         stmt = stmt.where(Category.name.ilike(f"%{_escape_like(q.strip())}%", escape="\\"))
     total = await session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = await session.scalars(
+    rows = await session.execute(
         stmt.order_by(func.lower(Category.name)).limit(limit).offset(offset)
     )
-    return list(rows), total
+    return [(category, count) for category, count in rows], total
 
 
 async def get_category(session: AsyncSession, category_id: uuid.UUID) -> Category:

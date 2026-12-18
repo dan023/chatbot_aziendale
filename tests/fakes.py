@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -23,12 +24,16 @@ class FakeLLMClient:
         reply: str = "Risposta di prova [1]",
         error: LLMError | None = None,
         error_after: int = 0,
+        relation: str = "compatibili",
     ) -> None:
         self._status = LLMStatus(reachable=reachable, model_available=model_available)
         self.reply = reply
         self.error = error
         self.error_after = error_after
         self.calls: list[tuple[list[ChatTurn], GenerationOptions]] = []
+        # Confronti tra note (`options.choices`): registrati a parte, non sono risposte
+        self.relation = relation
+        self.comparisons: list[tuple[list[ChatTurn], GenerationOptions]] = []
         self.closed = False
         self.warmed_up = False
 
@@ -46,6 +51,10 @@ class FakeLLMClient:
     async def chat_stream(
         self, messages: list[ChatTurn], options: GenerationOptions
     ) -> AsyncIterator[str]:
+        if options.choices:
+            self.comparisons.append((messages, options))
+            yield json.dumps(self.relation)
+            return
         self.calls.append((messages, options))
         pieces = [w + " " for w in self.reply.split(" ")]
         pieces[-1] = pieces[-1].rstrip()

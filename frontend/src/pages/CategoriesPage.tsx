@@ -18,7 +18,7 @@ import type { Category } from "../api/types";
 import { ErrorState } from "../components/ErrorState";
 import { errorText, useNotify } from "../components/ToastProvider";
 import { useAsync, useDebounced } from "../hooks/useAsync";
-import { formatDateTime, t } from "../i18n";
+import { formatWhen, t } from "../i18n";
 
 interface Editing {
   id: string | null;
@@ -75,7 +75,17 @@ export function CategoriesPage() {
   function confirmDelete(category: Category) {
     confirmDialog({
       header: t("categories.deleteConfirmTitle"),
-      message: t("categories.deleteConfirm", { name: category.name }),
+      message:
+        category.document_count === undefined
+          ? t("categories.deleteConfirm", { name: category.name })
+          : category.document_count === 0
+            ? t("categories.deleteConfirmUnused", { name: category.name })
+            : t(
+                category.document_count === 1
+                  ? "categories.deleteConfirmOne"
+                  : "categories.deleteConfirmCount",
+                { name: category.name, n: category.document_count },
+              ),
       icon: "pi pi-exclamation-triangle",
       acceptClassName: "p-button-danger",
       acceptLabel: t("app.delete"),
@@ -98,7 +108,10 @@ export function CategoriesPage() {
   return (
     <section>
       <div className="page-header">
-        <h1>{t("categories.title")}</h1>
+        <div className="title-block">
+          <h1>{t("categories.title")}</h1>
+          <p className="subline">{t("categories.subtitle")}</p>
+        </div>
         <Button label={t("categories.new")} icon="pi pi-plus" onClick={() => open()} />
       </div>
       <div className="filters" role="search">
@@ -124,7 +137,7 @@ export function CategoriesPage() {
           value={list.data?.items ?? []}
           dataKey="id"
           lazy
-          paginator
+          paginator={(list.data?.total ?? 0) > paging.rows}
           first={paging.first}
           rows={paging.rows}
           totalRecords={list.data?.total ?? 0}
@@ -132,9 +145,9 @@ export function CategoriesPage() {
           onPage={(e: DataTablePageEvent) => setPaging({ first: e.first, rows: e.rows })}
           loading={list.loading}
           emptyMessage={<div className="empty-state">{t("categories.empty")}</div>}
-          stripedRows
+          rowHover
           responsiveLayout="stack"
-          breakpoint="768px"
+          breakpoint="640px"
           aria-label={t("categories.title")}
         >
           <Column
@@ -150,11 +163,26 @@ export function CategoriesPage() {
             body={(c: Category) => c.description ?? <span className="muted">—</span>}
           />
           <Column
-            header={t("categories.createdAt")}
-            body={(c: Category) => formatDateTime(c.created_at)}
+            header={t("categories.documents")}
+            className="count-col"
+            headerClassName="count-col"
+            body={(c: Category) =>
+              c.document_count ? (
+                <Link to={`/documents?category_id=${c.id}`} className="num">
+                  {c.document_count}
+                </Link>
+              ) : (
+                <span className="num zero">{c.document_count ?? "—"}</span>
+              )
+            }
           />
           <Column
-            header={t("documents.actions")}
+            header={t("categories.createdAt")}
+            className="date-col"
+            body={(c: Category) => <span className="num">{formatWhen(c.created_at)}</span>}
+          />
+          <Column
+            header={<span className="sr-only">{t("documents.actions")}</span>}
             className="actions-col"
             body={(c: Category) => (
               <div className="row-actions">

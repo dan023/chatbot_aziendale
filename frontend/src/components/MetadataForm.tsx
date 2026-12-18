@@ -8,13 +8,14 @@ import type { Category, MetadataInput } from "../api/types";
 import { t } from "../i18n";
 
 // Limiti allineati agli schemi del backend (FR-META-*)
-export const LIMITS = { short: 255, long: 5000, tag: 50, tags: 30 };
+export const LIMITS = { short: 255, long: 5000, notes: 2000, tag: 50, tags: 30 };
 
 export const emptyMetadata = (): MetadataInput => ({
   title: null,
   description: null,
   document_author: null,
   document_date: null,
+  ai_notes: null,
   tags: [],
   category_ids: [],
 });
@@ -134,6 +135,23 @@ export function MetadataForm({
         />
         <small id={id("tags-hint")} className="hint">
           {t("meta.tagsHint")}
+        </small>
+      </div>
+      <div className="field span-2">
+        <label htmlFor={id("ai-notes")}>{t("meta.aiNotes")}</label>
+        <InputTextarea
+          id={id("ai-notes")}
+          value={value.ai_notes ?? ""}
+          rows={3}
+          autoResize
+          maxLength={LIMITS.notes}
+          placeholder={t("meta.aiNotesPlaceholder")}
+          disabled={disabled}
+          aria-describedby={id("ai-notes-hint")}
+          onChange={(e) => set("ai_notes", e.target.value || null)}
+        />
+        <small id={id("ai-notes-hint")} className="hint">
+          {t("meta.aiNotesHint")}
         </small>
       </div>
     </div>

@@ -1,21 +1,40 @@
 import { Button } from "primereact/button";
 import { Sidebar } from "primereact/sidebar";
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "../auth/AuthContext";
 import { t, type MessageKey } from "../i18n";
+import { BrandMark } from "./BrandMark";
 
 const LINKS: { to: string; label: MessageKey; icon: string }[] = [
+  { to: "/chat", label: "nav.chat", icon: "pi pi-comments" },
+  { to: "/categories", label: "nav.categories", icon: "pi pi-tags" },
   { to: "/documents", label: "nav.documents", icon: "pi pi-file" },
   { to: "/upload", label: "nav.upload", icon: "pi pi-upload" },
-  { to: "/categories", label: "nav.categories", icon: "pi pi-tags" },
-  { to: "/chat", label: "nav.chat", icon: "pi pi-comments" },
 ];
+
+/** Nome della schermata per la barra del telefono: la voce di menu più specifica. */
+function screenName(pathname: string): string {
+  const link = LINKS.find((l) => pathname === l.to || pathname.startsWith(`${l.to}/`));
+  return link ? t(link.label) : t("app.name");
+}
+
+function Brand() {
+  return (
+    <div className="brand">
+      <BrandMark />
+      <div className="brand-text">
+        <span className="brand-name">{t("app.name")}</span>
+        <span className="brand-scope">{t("app.scope")}</span>
+      </div>
+    </div>
+  );
+}
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <>
+    <nav className="nav" aria-label={t("nav.menu")}>
       {LINKS.map((link) => (
         <NavLink
           key={link.to}
@@ -28,53 +47,72 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           <span>{t(link.label)}</span>
         </NavLink>
       ))}
-    </>
+    </nav>
+  );
+}
+
+function UserRow() {
+  const { user, logout } = useAuth();
+  if (!user) return null;
+  return (
+    <div className="user-row">
+      <span className="initial" aria-hidden="true">
+        {user.username.slice(0, 1).toUpperCase()}
+      </span>
+      <div className="user-text">
+        <span className="user-name">{user.username}</span>
+        <span className="user-role">
+          {t(user.role === "admin" ? "app.roleAdmin" : "app.roleUser")}
+        </span>
+      </div>
+      <Button
+        icon="pi pi-sign-out"
+        text
+        rounded
+        size="small"
+        aria-label={t("app.logout")}
+        title={t("app.logout")}
+        onClick={logout}
+      />
+    </div>
   );
 }
 
 export function Layout() {
-  const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
 
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
         {t("nav.skipToContent")}
       </a>
-      <header className="topbar">
+      <aside className="sidebar">
+        <Brand />
+        <NavLinks />
+        <UserRow />
+      </aside>
+
+      <header className="mobile-bar">
         <Button
           icon="pi pi-bars"
           text
           rounded
-          className="menu-toggle"
           aria-label={t("nav.menu")}
           onClick={() => setMenuOpen(true)}
         />
-        <span className="brand">
-          <i className="pi pi-book" aria-hidden="true" /> {t("app.name")}
-        </span>
-        <nav className="topnav" aria-label={t("nav.menu")}>
-          <NavLinks />
-        </nav>
-        <div className="user-box">
-          <span className="user-name">
-            <i className="pi pi-user" aria-hidden="true" /> {user?.username}
-            {user?.role === "admin" && <small> · {t("app.roleAdmin")}</small>}
-          </span>
-          <Button
-            icon="pi pi-sign-out"
-            label={t("app.logout")}
-            text
-            size="small"
-            onClick={logout}
-          />
-        </div>
+        <span className="mobile-title">{screenName(pathname)}</span>
       </header>
-      <Sidebar visible={menuOpen} onHide={() => setMenuOpen(false)} header={t("app.name")}>
-        <nav className="sidenav" aria-label={t("nav.menu")}>
-          <NavLinks onNavigate={() => setMenuOpen(false)} />
-        </nav>
+      <Sidebar
+        visible={menuOpen}
+        onHide={() => setMenuOpen(false)}
+        className="menu-sheet"
+        header={<Brand />}
+      >
+        <NavLinks onNavigate={() => setMenuOpen(false)} />
+        <UserRow />
       </Sidebar>
+
       <main id="main" className="content">
         <Outlet />
       </main>

@@ -1,5 +1,7 @@
 """FR-AI-011, FR-AI-013, AC-016, AC-018: client Ollama configurabile, solo endpoint locale."""
 
+from dataclasses import replace
+
 import httpx
 import pytest
 
@@ -131,6 +133,19 @@ async def test_chat_stream_yields_content_and_sends_options(settings) -> None:
     assert sent["keep_alive"] == "30m"
     assert sent["options"] == {"temperature": 0.1, "num_ctx": 4096}
     assert sent["messages"] == MSGS
+    assert "format" not in sent
+    await llm.aclose()
+
+
+async def test_choices_constrain_the_reply(settings) -> None:
+    import json
+
+    body = _ndjson({"message": {"role": "assistant", "content": '"si"'}, "done": True})
+    llm, seen = _client(settings, lambda _req: httpx.Response(200, content=body))
+    options = replace(OPTS, choices=("si", "no"))
+    assert [p async for p in llm.chat_stream(MSGS, options)] == ['"si"']
+    assert json.loads(seen[0].content)["format"] == {"type": "string", "enum": ["si", "no"]}
+    assert "choices" not in OPTS.as_dict()
     await llm.aclose()
 
 

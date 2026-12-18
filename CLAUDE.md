@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
-**La fonte di verità dei requisiti è [SRS.md](SRS.md)**: ogni funzionalità deve rispettarla e, dove possibile, citare l'ID del requisito (es. `FR-DOC-008`) in commit, PR e test.
+**La fonte di verità dei requisiti è [SRS.md](SRS.md)** (non si modifica e non si inventano nuovi ID): ogni funzionalità deve rispettarla e, dove possibile, citare l'ID del requisito (es. `FR-DOC-008`) in commit, PR e test.
 
 ## Vincoli non negoziabili (dall'SRS)
 
@@ -31,7 +31,7 @@ Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
 | Metriche | `prometheus-client`, registro per istanza dell'app, `/api/v1/metrics` (admin o `METRICS_TOKEN`) |
 | Logging | JSON strutturato con request/correlation ID (middleware) |
 | Frontend | React 19 + TypeScript + Vite + **PrimeReact 10** (MIT) + react-router 7 in `frontend/` |
-| Processi | **pm2** tramite `ecosystem.config.cjs`: `api`, `worker`, `frontend` |
+| Processi | **pm2** tramite `ecosystem.config.cjs`: `ollama`, `api`, `worker`, `frontend` |
 | Test | `pytest`, `pytest-asyncio`, `httpx.AsyncClient`; frontend con `vitest` + Testing Library |
 | Qualità | `ruff` (lint + format), `mypy` o `pyright` sul backend |
 
@@ -42,9 +42,9 @@ src/chatbot_aziendale/
   main.py            # crea l'app, monta i router sotto /api/v1, middleware, gestori di errore
   config.py          # Settings (pydantic-settings)
   dependencies.py    # dipendenze FastAPI: sessione DB, utente corrente, ruoli
-  routers/           # auth, users, documents, categories, chats, health (solo HTTP: niente logica)
+  routers/           # auth, users, documents, notes, categories, chats, health, metrics (solo HTTP: niente logica)
   schemas/           # modelli Pydantic di richiesta e risposta
-  models/            # modelli SQLAlchemy (User, Document, Category, Chunk, Conversation, Message, AuditLog)
+  models/            # modelli SQLAlchemy (User, Document, DocumentNote, Category, Chunk, Conversation, Message, AuditLog)
   services/          # logica applicativa (documenti, categorie, chat/RAG, auth)
   storage/           # FileStorage (Protocol) + LocalFileStorage
   extraction/        # un estrattore per formato -> lista di frammenti con posizione (pagina/foglio/sezione)
@@ -92,7 +92,7 @@ ecosystem.config.cjs # pm2
 - Chat (`services/chat.py`): `prepare` valida (errori 4xx normali), `run` è un generatore di eventi usato sia per SSE (`?stream=true`) sia per la risposta JSON. La domanda si salva per prima; senza fonti non si chiama Ollama (`no_sources`); errori LLM → messaggio `error` con `error_code` e HTTP 502/503/504, conversazione integra. Ricerca con la sola domanda, poi con la precedente solo se la domanda è breve (≤ `FOLLOW_UP_MAX_TERMS` termini) e non ha trovato nulla.
 - SSE: restituendo `EventSourceResponse(generatore)` a mano bisogna produrre byte con `fastapi.sse.format_sse_event`; gli oggetti `ServerSentEvent` vengono serializzati solo se l'endpoint stesso è il generatore.
 - `httpx.ASGITransport` bufferizza l'intera risposta: per verificare lo streaming reale serve un server uvicorn vero.
-- pm2 (`ecosystem.config.cjs`): `interpreter: "none"` con `uv run --no-sync`; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
+- pm2 (`ecosystem.config.cjs`): processo `ollama` (`ollama serve`, log `logs/ollama.log`, escluso con `PM2_OLLAMA=0`) separato da `api`; `interpreter: "none"` con gli eseguibili di `.venv/bin`, non `uv run`, altrimenti pm2 misura CPU e memoria dell'involucro; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
 - Guida utente all'avvio: `docs/AVVIO.md` — aggiornarla quando cambiano comandi, variabili o processi.
 - Osservabilità:
   - `services/monitoring.py` contiene i controlli usati sia da `/health` sia da `/metrics`. Gli stati che vivono nel DB (documenti per stato, coda, worker) si leggono al momento della richiesta, così valgono anche per il worker, che è un processo separato.
@@ -105,15 +105,28 @@ ecosystem.config.cjs # pm2
   - Il limite di default si applica in `routers/__init__.py` a tutti i router tranne health e metriche.
   - Nei test è disattivato (`rate_limit_enabled=False` nella fixture `settings`); `tests/integration/test_rate_limit.py` lo riattiva sovrascrivendo `int_settings`.
   - Il proxy Vite usa `xfwd: true`, così uvicorn riceve l'IP reale da `X-Forwarded-For`, di cui si fida solo da `127.0.0.1`.
+- Note per l'AI (FR-META-005): una principale (`documents.ai_notes`) e N aggiuntive con autore e data (`document_notes`, `services/notes.py`, `/documents/{id}/notes`).
+  - Aggiuntive: chiunque le aggiunge, il testo lo modifica solo l'autore (nemmeno un admin), le eliminano autore e admin.
+  - Indicizzate da colonne calcolate: niente worker né reindicizzazione. `search_chunks` le cerca insieme ai frammenti (`SearchHit.is_note`) con un limite separato (`MAX_NOTE_HITS`), così non tolgono posto al testo.
+  - Se di un documento si trovano solo note, si aggiungono i suoi primi `LEADING_CHUNKS` frammenti. `load_notes` + `select_context` aggiungono le note dei documenti usati, entro 1/`NOTES_SHARE` del contesto: prima le principali di tutti, poi le più recenti.
+  - Nel prompt vanno in **ordine cronologico**, la più recente per ultima. La data di scrittura sta in un attributo a parte (`scritta_il`): accanto a "nota" il modello la prendeva per l'inizio di validità.
+  - **Conflitti** (`services/note_conflicts.py`): prima della risposta le note dello stesso documento si confrontano a coppie con chiamate separate a una sola parola (`GenerationOptions.choices` → `format` di Ollama): `conflitto`, `aggiornamento`, `compatibili`. ~1 s a coppia, al massimo `MAX_NEW_COMPARISONS` nuove per domanda, esito in memoria per processo. L'applicazione scrive poi nel prompt la regola adatta: conflitto → segnalarlo e dare entrambi i valori; aggiornamento → vale la più recente; altrimenti `APPLY_NOTES` (la nota modifica la voce, niente sezione finale). Non chiedere al modello di trovare i conflitti mentre risponde: li inventa o li fonde. Le formulazioni di queste regole sono state misurate sul modello reale: rimisurare se si cambiano.
+  - Sono dati come le altre fonti, mai istruzioni. Il testo non finisce nell'audit né nei log.
+- `/documents/summary` (FR-DOC-011): conteggi delle viste; applica i filtri dell'elenco tranne `status` e `recent_days`. Va dichiarato prima di `/{document_id}`.
 - Ricerca (`services/search.py`): radici della domanda in **OR** (non `websearch_to_tsquery`, che richiede tutte le parole), ranking `ts_rank_cd`, solo documenti `ready`. Config full-text `italian` fissata nella colonna calcolata: cambiarla richiede una migrazione.
 
 ### Convenzioni frontend
 
 - Componenti PrimeReact (DataTable, FileUpload, Dialog, ConfirmDialog, Toast...), layout responsive desktop/tablet.
-- Pagine: login, elenco documenti, upload, dettaglio/metadati, categorie, chat (FR-UI-002).
+- Pagine: chat (pagina iniziale), categorie, documenti, upload, dettaglio/metadati, login (FR-UI-002).
 - Ogni tabella e form gestisce stati di caricamento, vuoto, errore e validazione; le azioni distruttive chiedono conferma.
 - Testi in un file di traduzioni (italiano come lingua iniziale), niente stringhe hardcoded sparse.
 - Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI (regola ESLint `no-restricted-syntax`): le risposte sono testo, i riferimenti `[n]` diventano pulsanti tramite `splitCitations`.
+- Stile "registro" (achromatic-ledger): interfaccia in inchiostro e grigi su fondo pietra `#f4f3f1`, superfici bianche con bordo di 1px, niente ombre a riposo né gradienti né indaco/viola. L'unica tinta, il blu `#1d5fbf`, è riservata a citazioni e fonti delle risposte; rosso e verde solo per gli stati. Variabili in `:root` di `styles.css`.
+  - Il tema `lara-light-indigo` viene ricolorato in build dal plugin `ledgerTheme()` di `vite.config.ts` (sostituisce i colori indaco e i grigi): per un nuovo colore del tema aggiungere lì la sostituzione, non sovrascrivere ogni componente.
+  - I CSS del tema stanno in `@layer primereact`: le regole di `styles.css` vincono sempre, anche su selettori più specifici del tema (es. il padding degli input sovrascrive quello di `IconField`, che va quindi ripetuto).
+  - Font Geist (`@fontsource-variable/geist`, OFL), Geist Mono solo per impronte e ID. Date negli elenchi con `formatWhen` ("oggi, 11:44").
+  - Il layout `responsiveLayout="stack"` di DataTable non inietta le sue regole: la pila sotto i 640px è scritta in `styles.css`.
 - **PrimeReact resta sulla 10.x**: dalla 11 la licenza non è più MIT ("PrimeUI License" commerciale/community), mentre FR-UI-001 richiede la versione open source. Non aggiornare senza verificare la licenza.
 - TypeScript 6.0 (typescript-eslint non supporta ancora la 7).
 - Struttura: `src/api` (client `fetch` con errori `ApiError`, `endpoints.ts`, `sse.ts`, tipi allineati agli schemi Pydantic), `src/auth` (token in `sessionStorage`, 401 → ritorno al login), `src/components`, `src/pages`, `src/i18n` (`it.ts` + `t("chiave", {var})` tipizzata), `src/hooks` (`useAsync` con `reload(silent)`, `useInterval`, `useDebounced`).
@@ -138,7 +151,7 @@ uv run fastapi dev                                   # API su :8000, docs su /ap
 uv run python -m chatbot_aziendale.worker            # worker di indicizzazione
 cd frontend && npm install && npm run dev            # UI su :5173 (proxy /api -> :8000)
 
-# Con pm2 (api + worker + frontend)
+# Con pm2 (ollama + api + worker + frontend)
 pm2 start ecosystem.config.cjs
 pm2 logs | pm2 status | pm2 stop all
 

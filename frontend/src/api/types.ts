@@ -43,6 +43,8 @@ export interface Category {
   description: string | null;
   created_at: string;
   updated_at: string;
+  /** Solo nell'elenco: documenti associati (FR-CAT-004). */
+  document_count?: number;
 }
 
 export interface DocumentMetadata {
@@ -50,6 +52,7 @@ export interface DocumentMetadata {
   description: string | null;
   document_author: string | null;
   document_date: string | null;
+  ai_notes: string | null;
   tags: string[];
   categories: CategoryRef[];
 }
@@ -59,6 +62,7 @@ export interface MetadataInput {
   description: string | null;
   document_author: string | null;
   document_date: string | null;
+  ai_notes: string | null;
   tags: string[];
   category_ids: string[];
 }
@@ -83,12 +87,29 @@ export interface DocumentItem {
   metadata_updated_by: Ref | null;
 }
 
+/** Nota aggiuntiva di un documento: autore e date li assegna il backend. */
+export interface DocumentNote {
+  id: string;
+  text: string;
+  author: Ref | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DocumentFilters {
   q?: string;
   category_id?: string;
   file_type?: FileType;
   status?: DocumentStatus;
   tag?: string;
+  recent_days?: number;
+}
+
+export interface DocumentSummary {
+  total: number;
+  recent: number;
+  recent_days: number;
+  by_status: Record<DocumentStatus, number>;
 }
 
 export interface Conversation {

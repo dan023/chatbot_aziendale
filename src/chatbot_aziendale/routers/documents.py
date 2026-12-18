@@ -22,6 +22,7 @@ from chatbot_aziendale.schemas.document import (
     DocumentMetadataIn,
     DocumentMetadataUpdate,
     DocumentOut,
+    DocumentSummary,
 )
 from chatbot_aziendale.services import documents as service
 
@@ -87,6 +88,18 @@ async def list_documents(
         total=total,
         limit=page.limit,
         offset=page.offset,
+    )
+
+
+@router.get("/summary")
+async def summarize_documents(
+    session: SessionDep, filters: Annotated[DocumentFilters, Query()], _: CurrentUserDep
+) -> DocumentSummary:
+    """Numero di documenti per stato e caricati di recente, per le viste dell'elenco.
+    Accetta gli stessi filtri dell'elenco; `status` è ignorato e `recent_days` (default 7)
+    indica il periodo da considerare recente."""
+    return await service.summarize_documents(
+        session, filters, recent_days=filters.recent_days or service.RECENT_DAYS
     )
 
 

@@ -7,6 +7,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     BigInteger,
     Column,
+    Computed,
     Date,
     DateTime,
     Enum,
@@ -16,11 +17,12 @@ from sqlalchemy import (
     Table,
     Text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from chatbot_aziendale.models.base import Base, TimestampMixin, UUIDPkMixin
 from chatbot_aziendale.models.category import Category
+from chatbot_aziendale.models.chunk import FTS_CONFIG
 from chatbot_aziendale.models.user import User
 
 
@@ -105,6 +107,14 @@ class Document(UUIDPkMixin, TimestampMixin, Base):
     document_author: Mapped[str | None] = mapped_column(String(255))
     document_date: Mapped[date | None] = mapped_column(Date)
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(50)), default=list)
+    # FR-META-005: informazioni sul documento scritte dagli utenti per l'assistente AI.
+    # L'indice è calcolato dal database: una nota vale appena salvata, senza reindicizzare.
+    ai_notes: Mapped[str | None] = mapped_column(Text)
+    ai_notes_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(f"to_tsvector('{FTS_CONFIG}'::regconfig, coalesce(ai_notes, ''))", persisted=True),
+        deferred=True,
+    )
 
     # FR-META-006: chi ha modificato i metadati e quando
     metadata_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -127,3 +137,4 @@ class Document(UUIDPkMixin, TimestampMixin, Base):
 # Ordinamento dell'elenco (più recenti prima) e filtro per tag
 Index("ix_documents_created_at", Document.created_at.desc())
 Index("ix_documents_tags", Document.tags, postgresql_using="gin")
+Index("ix_documents_ai_notes_vector", Document.ai_notes_vector, postgresql_using="gin")
