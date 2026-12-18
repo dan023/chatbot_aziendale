@@ -43,6 +43,8 @@ export interface Category {
   description: string | null;
   created_at: string;
   updated_at: string;
+  /** Solo nell'elenco: documenti associati (FR-CAT-004). */
+  document_count?: number;
 }
 
 export interface DocumentMetadata {

@@ -8,13 +8,13 @@ interface View {
   recentDays?: number;
 }
 
-const VIEWS: (View & { label: MessageKey; icon: string })[] = [
-  { label: "documents.viewAll", icon: "pi pi-list" },
-  { label: "documents.viewRecent", icon: "pi pi-clock", recentDays: RECENT_DAYS },
-  { label: "documents.viewUploaded", icon: "pi pi-hourglass", status: "uploaded" },
-  { label: "documents.viewProcessing", icon: "pi pi-cog", status: "processing" },
-  { label: "documents.viewReady", icon: "pi pi-check-circle", status: "ready" },
-  { label: "documents.viewError", icon: "pi pi-exclamation-circle", status: "error" },
+const VIEWS: (View & { label: MessageKey })[] = [
+  { label: "documents.viewAll" },
+  { label: "documents.viewRecent", recentDays: RECENT_DAYS },
+  { label: "documents.viewUploaded", status: "uploaded" },
+  { label: "documents.viewProcessing", status: "processing" },
+  { label: "documents.viewReady", status: "ready" },
+  { label: "documents.viewError", status: "error" },
 ];
 
 interface Props extends View {
@@ -22,7 +22,7 @@ interface Props extends View {
   onSelect: (view: View) => void;
 }
 
-/** Viste laterali dell'elenco (FR-DOC-011): una alla volta, combinabili con gli altri filtri. */
+/** Viste dell'elenco come schede sopra la tabella (FR-DOC-011): una alla volta, combinabili con gli altri filtri. */
 export function DocumentViews({ status, recentDays, summary, onSelect }: Props) {
   const count = (view: View) => {
     if (!summary) return undefined;
@@ -46,7 +46,6 @@ export function DocumentViews({ status, recentDays, summary, onSelect }: Props) 
             }
             onClick={() => onSelect({ status: view.status, recentDays: view.recentDays })}
           >
-            <i className={view.icon} aria-hidden="true" />
             <span>{t(view.label)}</span>{" "}
             {n !== undefined && (
               <span className={`doc-view-count${view.status === "error" && n > 0 ? " alert" : ""}`}>

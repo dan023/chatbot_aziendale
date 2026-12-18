@@ -122,6 +122,11 @@ ecosystem.config.cjs # pm2
 - Ogni tabella e form gestisce stati di caricamento, vuoto, errore e validazione; le azioni distruttive chiedono conferma.
 - Testi in un file di traduzioni (italiano come lingua iniziale), niente stringhe hardcoded sparse.
 - Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI (regola ESLint `no-restricted-syntax`): le risposte sono testo, i riferimenti `[n]` diventano pulsanti tramite `splitCitations`.
+- Stile "registro" (achromatic-ledger): interfaccia in inchiostro e grigi su fondo pietra `#f4f3f1`, superfici bianche con bordo di 1px, niente ombre a riposo né gradienti né indaco/viola. L'unica tinta, il blu `#1d5fbf`, è riservata a citazioni e fonti delle risposte; rosso e verde solo per gli stati. Variabili in `:root` di `styles.css`.
+  - Il tema `lara-light-indigo` viene ricolorato in build dal plugin `ledgerTheme()` di `vite.config.ts` (sostituisce i colori indaco e i grigi): per un nuovo colore del tema aggiungere lì la sostituzione, non sovrascrivere ogni componente.
+  - I CSS del tema stanno in `@layer primereact`: le regole di `styles.css` vincono sempre, anche su selettori più specifici del tema (es. il padding degli input sovrascrive quello di `IconField`, che va quindi ripetuto).
+  - Font Geist (`@fontsource-variable/geist`, OFL), Geist Mono solo per impronte e ID. Date negli elenchi con `formatWhen` ("oggi, 11:44").
+  - Il layout `responsiveLayout="stack"` di DataTable non inietta le sue regole: la pila sotto i 640px è scritta in `styles.css`.
 - **PrimeReact resta sulla 10.x**: dalla 11 la licenza non è più MIT ("PrimeUI License" commerciale/community), mentre FR-UI-001 richiede la versione open source. Non aggiornare senza verificare la licenza.
 - TypeScript 6.0 (typescript-eslint non supporta ancora la 7).
 - Struttura: `src/api` (client `fetch` con errori `ApiError`, `endpoints.ts`, `sse.ts`, tipi allineati agli schemi Pydantic), `src/auth` (token in `sessionStorage`, 401 → ritorno al login), `src/components`, `src/pages`, `src/i18n` (`it.ts` + `t("chiave", {var})` tipizzata), `src/hooks` (`useAsync` con `reload(silent)`, `useInterval`, `useDebounced`).

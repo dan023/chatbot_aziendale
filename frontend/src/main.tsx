@@ -1,6 +1,9 @@
 import "primereact/resources/themes/lara-light-indigo/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
+// Font ospitati con l'app, non da servizi esterni
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./styles.css";
 
 import { PrimeReactProvider } from "primereact/api";

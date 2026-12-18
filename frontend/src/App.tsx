@@ -31,7 +31,7 @@ function NotFound() {
   return (
     <div className="empty-state">
       <p>{t("app.notFound")}</p>
-      <Link to="/documents">
+      <Link to="/chat">
         <Button label={t("app.goHome")} text />
       </Link>
     </div>

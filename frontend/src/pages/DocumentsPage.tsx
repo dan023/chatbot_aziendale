@@ -7,10 +7,9 @@ import { Dropdown } from "primereact/dropdown";
 import { IconField } from "primereact/iconfield";
 import { InputIcon } from "primereact/inputicon";
 import { InputText } from "primereact/inputtext";
-import { Tag } from "primereact/tag";
 import { Tooltip } from "primereact/tooltip";
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import * as api from "../api/endpoints";
 import type { DocumentFilters, DocumentItem, DocumentStatus, FileType } from "../api/types";
@@ -22,15 +21,23 @@ import { FileTypeIcon } from "../components/FileTypeIcon";
 import { StatusTag } from "../components/StatusTag";
 import { useNotify } from "../components/ToastProvider";
 import { useAsync, useDebounced, useInterval } from "../hooks/useAsync";
-import { formatBytes, formatDateTime, t } from "../i18n";
+import { formatBytes, formatWhen, t } from "../i18n";
 
 const FILE_TYPES: FileType[] = ["pdf", "docx", "xlsx", "txt"];
+
+/** "7 disponibili · 1 con errori · 1 in attesa": solo le voci che contano qualcosa. */
+function summaryLine(counts: Record<DocumentStatus, number>): string {
+  const parts = [t("documents.summaryReady", { n: counts.ready })];
+  if (counts.error) parts.push(t("documents.summaryError", { n: counts.error }));
+  if (counts.uploaded + counts.processing)
+    parts.push(t("documents.summaryPending", { n: counts.uploaded + counts.processing }));
+  return parts.join(" · ");
+}
 const POLL_MS = 3000;
 
 export function DocumentsPage() {
   const { user } = useAuth();
   const notify = useNotify();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [paging, setPaging] = useState({ first: 0, rows: 20 });
   const [search, setSearch] = useState(params.get("q") ?? "");
@@ -121,13 +128,16 @@ export function DocumentsPage() {
   const nameBody = (doc: DocumentItem) => (
     <div className="doc-name">
       <FileTypeIcon type={doc.file.file_type} />
-      <div>
+      <div className="doc-name-text">
         <Link to={`/documents/${doc.id}`} className="doc-link">
           {doc.metadata.title ?? doc.file.original_name}
         </Link>
-        {doc.metadata.title && <div className="muted small">{doc.file.original_name}</div>}
+        <div className="muted small">
+          {doc.metadata.title && `${doc.file.original_name} · `}
+          {formatBytes(doc.file.size_bytes)}
+        </div>
         {doc.status === "error" && doc.error_message && (
-          <div className="field-error small">{doc.error_message}</div>
+          <div className="small row-error">{doc.error_message}</div>
         )}
       </div>
     </div>
@@ -135,15 +145,6 @@ export function DocumentsPage() {
 
   const actionsBody = (doc: DocumentItem) => (
     <div className="row-actions">
-      <Button
-        icon="pi pi-eye"
-        text
-        rounded
-        aria-label={t("documents.open")}
-        data-pr-tooltip={t("documents.open")}
-        className="has-tooltip"
-        onClick={() => navigate(`/documents/${doc.id}`)}
-      />
       <Button
         icon="pi pi-download"
         text
@@ -187,25 +188,36 @@ export function DocumentsPage() {
     <section>
       <Tooltip target=".has-tooltip" position="top" />
       <div className="page-header">
-        <h1>{t("documents.title")}</h1>
-        <Link to="/upload">
-          <Button label={t("nav.upload")} icon="pi pi-upload" />
+        <div className="title-block">
+          <h1>{t("documents.title")}</h1>
+          <p className="subline" aria-live="polite">
+            {counts ? summaryLine(counts) : "\u00a0"}
+            {pending && (
+              <span className="muted">
+                {" · "}
+                <i className="pi pi-sync pi-spin" aria-hidden="true" /> {t("documents.autoRefresh")}
+              </span>
+            )}
+          </p>
+        </div>
+        <Link to="/upload" tabIndex={-1}>
+          <Button label={t("documents.uploadAction")} icon="pi pi-upload" />
         </Link>
       </div>
 
-      <div className="documents-layout">
-        <DocumentViews
-          status={filters.status}
-          recentDays={filters.recent_days}
-          summary={summary.data}
-          onSelect={(view) =>
-            setFilters({
-              status: view.status ?? null,
-              recent_days: view.recentDays ? String(view.recentDays) : null,
-            })
-          }
-        />
-        <div className="documents-main">
+      <DocumentViews
+        status={filters.status}
+        recentDays={filters.recent_days}
+        summary={summary.data}
+        onSelect={(view) =>
+          setFilters({
+            status: view.status ?? null,
+            recent_days: view.recentDays ? String(view.recentDays) : null,
+          })
+        }
+      />
+
+      <div className="documents-main">
           <div className="filters" role="search">
             <IconField iconPosition="left" className="filter-search">
               <InputIcon className="pi pi-search" />
@@ -253,12 +265,6 @@ export function DocumentsPage() {
             )}
           </div>
 
-          {pending && (
-            <p className="muted small" aria-live="polite">
-              <i className="pi pi-sync pi-spin" aria-hidden="true" /> {t("documents.autoRefresh")}
-            </p>
-          )}
-
           {docs.error !== null && !docs.loading ? (
             <ErrorState error={docs.error} onRetry={docs.reload} />
           ) : (
@@ -266,7 +272,7 @@ export function DocumentsPage() {
               value={docs.data?.items ?? []}
               dataKey="id"
               lazy
-              paginator
+              paginator={(docs.data?.total ?? 0) > paging.rows}
               first={paging.first}
               rows={paging.rows}
               totalRecords={docs.data?.total ?? 0}
@@ -274,43 +280,51 @@ export function DocumentsPage() {
               onPage={(e: DataTablePageEvent) => setPaging({ first: e.first, rows: e.rows })}
               loading={docs.loading}
               emptyMessage={emptyMessage}
-              stripedRows
+              rowHover
               responsiveLayout="stack"
-              breakpoint="768px"
+              breakpoint="640px"
               aria-label={t("documents.title")}
             >
               <Column header={t("documents.colName")} body={nameBody} />
               <Column
+                header={t("documents.colCategories")}
+                className="categories-col"
+                body={(d: DocumentItem) =>
+                  d.metadata.categories.length ? (
+                    <div className="chip-list">
+                      {d.metadata.categories.map((c) => (
+                        <span key={c.id} className="chip">
+                          {c.name}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="muted">—</span>
+                  )
+                }
+              />
+              <Column
                 header={t("documents.colStatus")}
+                className="status-col"
                 body={(d: DocumentItem) => <StatusTag status={d.status} />}
               />
               <Column
-                header={t("documents.colCategories")}
-                body={(d: DocumentItem) => (
-                  <div className="chip-list">
-                    {d.metadata.categories.map((c) => (
-                      <Tag key={c.id} value={c.name} severity="secondary" />
-                    ))}
-                  </div>
-                )}
-              />
-              <Column
-                header={t("documents.colSize")}
-                body={(d: DocumentItem) => formatBytes(d.file.size_bytes)}
-              />
-              <Column
                 header={t("documents.colUploaded")}
+                className="date-col"
                 body={(d: DocumentItem) => (
                   <>
-                    {formatDateTime(d.created_at)}
+                    <div className="num">{formatWhen(d.created_at)}</div>
                     {d.uploaded_by && <div className="muted small">{d.uploaded_by.username}</div>}
                   </>
                 )}
               />
-              <Column header={t("documents.actions")} body={actionsBody} className="actions-col" />
+              <Column
+                header={<span className="sr-only">{t("documents.actions")}</span>}
+                body={actionsBody}
+                className="actions-col"
+              />
             </DataTable>
           )}
-        </div>
       </div>
     </section>
   );

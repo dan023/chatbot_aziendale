@@ -17,7 +17,7 @@ import { MetadataForm } from "../components/MetadataForm";
 import { StatusTag } from "../components/StatusTag";
 import { useNotify } from "../components/ToastProvider";
 import { useAsync, useInterval } from "../hooks/useAsync";
-import { formatBytes, formatDateTime, t } from "../i18n";
+import { formatBytes, formatDateTime, formatWhen, t } from "../i18n";
 
 const toInput = (doc: DocumentItem): MetadataInput => ({
   title: doc.metadata.title,
@@ -111,40 +111,55 @@ export function DocumentDetailPage() {
   return (
     <section>
       <div className="page-header">
-        <div className="title-with-icon">
-          <FileTypeIcon type={current.file.file_type} />
-          <h1>{name}</h1>
-          <StatusTag status={current.status} />
+        <div className="title-block">
+          <Link to="/documents" className="back-link small">
+            <i className="pi pi-arrow-left" aria-hidden="true" /> {t("nav.documents")}
+          </Link>
+          <div className="title-row">
+            <FileTypeIcon type={current.file.file_type} />
+            <h1>{name}</h1>
+            <StatusTag status={current.status} />
+          </div>
+          <p className="subline">
+            {[
+              current.file.file_type.toUpperCase(),
+              formatBytes(current.file.size_bytes),
+              current.uploaded_by?.username,
+              formatWhen(current.created_at),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
         </div>
         <div className="header-actions">
-          {current.status === "ready" && (
-            <Link to={`/chat?document_id=${current.id}`}>
-              <Button label={t("detail.askAbout")} icon="pi pi-comments" outlined />
-            </Link>
-          )}
-          <Button
-            label={t("documents.download")}
-            icon="pi pi-download"
-            outlined
-            onClick={() => api.downloadDocument(current).catch(notify.error)}
-          />
-          {!processing && (
-            <Button
-              label={t("detail.reindex")}
-              icon="pi pi-refresh"
-              outlined
-              loading={busy}
-              onClick={reindex}
-            />
-          )}
           {canManageDocument(user, current) && (
             <Button
               label={t("app.delete")}
               icon="pi pi-trash"
               severity="danger"
-              outlined
+              text
               onClick={() => confirmDelete(current)}
             />
+          )}
+          {!processing && (
+            <Button
+              label={t("detail.reindex")}
+              icon="pi pi-refresh"
+              severity="secondary"
+              loading={busy}
+              onClick={reindex}
+            />
+          )}
+          <Button
+            label={t("documents.download")}
+            icon="pi pi-download"
+            severity="secondary"
+            onClick={() => api.downloadDocument(current).catch(notify.error)}
+          />
+          {current.status === "ready" && (
+            <Link to={`/chat?document_id=${current.id}`} tabIndex={-1}>
+              <Button label={t("detail.askAbout")} icon="pi pi-comments" />
+            </Link>
           )}
         </div>
       </div>
@@ -170,7 +185,7 @@ export function DocumentDetailPage() {
       )}
 
       <div className="detail-grid">
-        <div className="detail-main">
+        <div className="detail-side">
           <Card title={t("detail.metaSection")}>
             <MetadataForm
               idPrefix="detail"
@@ -181,6 +196,12 @@ export function DocumentDetailPage() {
               onChange={setEdits}
             />
             <div className="form-actions">
+              {current.metadata_updated_by && (
+                <span className="form-meta muted small">
+                  {t("detail.updatedBy")} {current.metadata_updated_by.username},{" "}
+                  {formatWhen(current.metadata_updated_at)}
+                </span>
+              )}
               <Button
                 label={t("app.cancel")}
                 text
@@ -195,32 +216,41 @@ export function DocumentDetailPage() {
                 onClick={save}
               />
             </div>
-            {current.metadata_updated_by && (
-              <p className="muted small">
-                {t("detail.updatedBy")} {current.metadata_updated_by.username},{" "}
-                {formatDateTime(current.metadata_updated_at)}
-              </p>
-            )}
           </Card>
-          <DocumentNotes documentId={current.id} />
         </div>
 
-        <Card title={t("detail.fileSection")}>
-          <dl className="info-list">
-            <dt>{t("detail.originalName")}</dt>
-            <dd>{current.file.original_name}</dd>
-            <dt>{t("detail.type")}</dt>
-            <dd>{current.file.file_type.toUpperCase()}</dd>
-            <dt>{t("detail.size")}</dt>
-            <dd>{formatBytes(current.file.size_bytes)}</dd>
-            <dt>{t("detail.uploadedBy")}</dt>
-            <dd>{current.uploaded_by?.username ?? "—"}</dd>
-            <dt>{t("detail.uploadedAt")}</dt>
-            <dd>{formatDateTime(current.created_at)}</dd>
-            <dt>{t("detail.hash")}</dt>
-            <dd className="mono break">{current.file.content_hash}</dd>
-          </dl>
-        </Card>
+        <div className="detail-side">
+          <DocumentNotes documentId={current.id} />
+          <Card title={t("detail.fileSection")}>
+            <dl className="info-list">
+              <dt>{t("detail.originalName")}</dt>
+              <dd>{current.file.original_name}</dd>
+              <dt>{t("detail.type")}</dt>
+              <dd>{current.file.file_type.toUpperCase()}</dd>
+              <dt>{t("detail.size")}</dt>
+              <dd>{formatBytes(current.file.size_bytes)}</dd>
+              <dt>{t("detail.uploadedBy")}</dt>
+              <dd>{current.uploaded_by?.username ?? "—"}</dd>
+              <dt>{t("detail.uploadedAt")}</dt>
+              <dd>{formatDateTime(current.created_at)}</dd>
+              <dt>{t("detail.hash")}</dt>
+              <dd className="hash">
+                <code className="break">{current.file.content_hash}</code>
+                <Button
+                  icon="pi pi-copy"
+                  text
+                  size="small"
+                  aria-label={t("detail.copyHash")}
+                  onClick={() =>
+                    void navigator.clipboard
+                      ?.writeText(current.file.content_hash)
+                      .then(() => notify.success(t("detail.hashCopied")))
+                  }
+                />
+              </dd>
+            </dl>
+          </Card>
+        </div>
       </div>
     </section>
   );
