@@ -11,6 +11,7 @@ import { ApiError } from "../api/client";
 import * as api from "../api/endpoints";
 import type { MetadataInput } from "../api/types";
 import { FileTypeIcon } from "../components/FileTypeIcon";
+import { StatusTag } from "../components/StatusTag";
 import { MetadataForm, emptyMetadata } from "../components/MetadataForm";
 import { errorText, useNotify } from "../components/ToastProvider";
 import { useAsync } from "../hooks/useAsync";
@@ -96,10 +97,13 @@ export function UploadPage() {
   return (
     <section>
       <div className="page-header">
-        <h1>{t("upload.title")}</h1>
+        <div className="title-block">
+          <h1>{t("upload.title")}</h1>
+          <p className="subline">{t("upload.subtitle")}</p>
+        </div>
       </div>
-      <Card>
-        <form onSubmit={onSubmit} noValidate className="form-grid">
+      <form onSubmit={onSubmit} noValidate className="upload-layout">
+        <div className="form-grid">
           <div
             className={`dropzone${dragging ? " dragging" : ""}${submitted && !file ? " invalid" : ""}`}
             onDragOver={(e) => {
@@ -139,61 +143,82 @@ export function UploadPage() {
               </div>
             ) : (
               <>
-                <i className="pi pi-cloud-upload dropzone-icon" aria-hidden="true" />
-                <span className="muted">{t("upload.noFile")}</span>
+                <i className="pi pi-upload dropzone-icon" aria-hidden="true" />
+                <span className="dropzone-title">{t("upload.drop")}</span>
+                <span className="muted">{t("upload.or")}</span>
               </>
             )}
             <Button
               type="button"
-              label={t("upload.choose")}
+              label={file ? t("upload.chooseOther") : t("upload.choose")}
               icon="pi pi-folder-open"
-              outlined
+              severity="secondary"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
             />
+            <div className="formats" aria-label={t("upload.formats")}>
+              {["PDF", "DOCX", "XLSX", "TXT"].map((f) => (
+                <span key={f} className="chip">
+                  {f}
+                </span>
+              ))}
+            </div>
             <small className="hint">{t("upload.hint", { mb: MAX_UPLOAD_MB })}</small>
           </div>
           {submitted && !file && <small className="field-error">{t("upload.fileRequired")}</small>}
           {tooLarge && <Message severity="error" text={t("upload.tooLarge")} />}
-
-          <MetadataForm
-            idPrefix="upload"
-            value={metadata}
-            categories={categories.data ?? []}
-            categoriesLoading={categories.loading}
-            disabled={uploading}
-            onChange={setMetadata}
-          />
-
-          {error !== null && <Message severity="error" text={errorText(error)} />}
-          {uploading && (
-            <div aria-live="polite">
-              <span className="small">{t("upload.uploading")}</span>
-              <ProgressBar value={Math.round((progress ?? 0) * 100)} />
+          <div className="upload-after">
+            <p className="small muted">{t("upload.after")}</p>
+            <div className="upload-states">
+              <StatusTag status="uploaded" />
+              <i className="pi pi-arrow-right muted" aria-hidden="true" />
+              <StatusTag status="processing" />
+              <i className="pi pi-arrow-right muted" aria-hidden="true" />
+              <StatusTag status="ready" />
             </div>
-          )}
-          <div className="form-actions">
-            {uploading ? (
-              <Button
-                type="button"
-                label={t("app.cancel")}
-                severity="secondary"
-                outlined
-                onClick={() => abortRef.current?.()}
-              />
-            ) : (
-              <Button type="button" label={t("app.back")} text onClick={() => navigate(-1)} />
-            )}
-            <Button
-              type="submit"
-              label={t("upload.submit")}
-              icon="pi pi-upload"
-              loading={uploading}
-              disabled={tooLarge}
-            />
           </div>
-        </form>
-      </Card>
+        </div>
+
+        <Card title={t("detail.metaSection")}>
+          <div className="form-grid">
+            <MetadataForm
+              idPrefix="upload"
+              value={metadata}
+              categories={categories.data ?? []}
+              categoriesLoading={categories.loading}
+              disabled={uploading}
+              onChange={setMetadata}
+            />
+
+            {error !== null && <Message severity="error" text={errorText(error)} />}
+            {uploading && (
+              <div aria-live="polite">
+                <span className="small">{t("upload.uploading")}</span>
+                <ProgressBar value={Math.round((progress ?? 0) * 100)} />
+              </div>
+            )}
+            <div className="form-actions">
+              {uploading ? (
+                <Button
+                  type="button"
+                  label={t("app.cancel")}
+                  severity="secondary"
+                  onClick={() => abortRef.current?.()}
+                />
+              ) : (
+                <Button type="button" label={t("app.back")} text onClick={() => navigate(-1)} />
+              )}
+              <Button
+                type="submit"
+                label={t("upload.submit")}
+                icon="pi pi-upload"
+                loading={uploading}
+                disabled={tooLarge}
+              />
+            </div>
+          </div>
+        </Card>
+      </form>
     </section>
   );
 }

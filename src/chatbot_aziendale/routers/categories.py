@@ -9,6 +9,7 @@ from chatbot_aziendale.dependencies import CurrentUserDep, PaginationDep, Sessio
 from chatbot_aziendale.schemas.category import (
     CategoryCreate,
     CategoryFilters,
+    CategoryListItem,
     CategoryOut,
     CategoryUpdate,
 )
@@ -24,12 +25,15 @@ async def list_categories(
     page: PaginationDep,
     filters: Annotated[CategoryFilters, Query()],
     _: CurrentUserDep,
-) -> Page[CategoryOut]:
+) -> Page[CategoryListItem]:
     items, total = await service.list_categories(
         session, q=filters.q, limit=page.limit, offset=page.offset
     )
     return Page(
-        items=[CategoryOut.model_validate(c) for c in items],
+        items=[
+            CategoryListItem(**CategoryOut.model_validate(c).model_dump(), document_count=n)
+            for c, n in items
+        ],
         total=total,
         limit=page.limit,
         offset=page.offset,

@@ -8,14 +8,16 @@ import { ProgressSpinner } from "primereact/progressspinner";
 import { Sidebar } from "primereact/sidebar";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import * as api from "../../api/endpoints";
-import type { Conversation, Message, Source } from "../../api/types";
+import type { Category, Conversation, DocumentItem, Message, Source } from "../../api/types";
 import { ErrorState } from "../../components/ErrorState";
 import { useNotify } from "../../components/ToastProvider";
 import { useAsync } from "../../hooks/useAsync";
-import { formatDateTime, t } from "../../i18n";
+import { FileTypeIcon } from "../../components/FileTypeIcon";
+import { daysAgo, formatShortWhen, t } from "../../i18n";
+import type { MessageKey } from "../../i18n";
 import { MessageItem } from "./MessageItem";
 import { SourceDialog } from "./SourceDialog";
 
@@ -45,6 +47,94 @@ const draftMessage = (role: Message["role"], content: string): Message => ({
   duration_ms: null,
 });
 
+const GROUPS: { label: MessageKey; upTo: number }[] = [
+  { label: "chat.groupToday", upTo: 0 },
+  { label: "chat.groupYesterday", upTo: 1 },
+  { label: "chat.groupWeek", upTo: 7 },
+  { label: "chat.groupOlder", upTo: Infinity },
+];
+
+/** Conversazioni divise per giorno dell'ultimo messaggio, come in una casella di posta. */
+function groupChats(chats: Conversation[]) {
+  const now = new Date();
+  return GROUPS.map((g, i) => ({
+    label: g.label,
+    chats: chats.filter((c) => {
+      const days = daysAgo(c.updated_at, now);
+      return days <= g.upTo && (i === 0 || days > GROUPS[i - 1]!.upTo);
+    }),
+  })).filter((g) => g.chats.length > 0);
+}
+
+/** Chat nuova: i documenti e le categorie da cui si può partire. */
+function ChatStart({
+  documents,
+  categories,
+  onLimitDocument,
+  onLimitCategory,
+}: {
+  documents: DocumentItem[] | undefined;
+  categories: Category[] | undefined;
+  onLimitDocument: (id: string) => void;
+  onLimitCategory: (id: string) => void;
+}) {
+  const usable = (categories ?? []).filter((c) => (c.document_count ?? 1) > 0).slice(0, 6);
+  return (
+    <div className="chat-start">
+      <div>
+        <h2>{t("chat.startTitle")}</h2>
+        <p>{t("chat.welcome")}</p>
+      </div>
+      {documents && documents.length === 0 ? (
+        <div>
+          <p>{t("chat.startEmpty")}</p>
+          <Link to="/upload" tabIndex={-1}>
+            <Button label={t("chat.startUpload")} icon="pi pi-upload" />
+          </Link>
+        </div>
+      ) : (
+        documents && (
+          <div>
+            <div className="start-list-title">{t("chat.startDocuments")}</div>
+            <ul className="start-list">
+              {documents.slice(0, 6).map((d) => (
+                <li key={d.id}>
+                  <button type="button" className="start-item" onClick={() => onLimitDocument(d.id)}>
+                    <FileTypeIcon type={d.file.file_type} />
+                    <span className="start-name">{d.metadata.title ?? d.file.original_name}</span>
+                    <span className="start-action">{t("chat.startLimit")}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      )}
+      {usable.length > 0 && (
+        <div>
+          <div className="start-list-title">{t("chat.startCategories")}</div>
+          <ul className="start-list">
+            {usable.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="start-item" onClick={() => onLimitCategory(c.id)}>
+                  <i className="pi pi-tag muted" aria-hidden="true" />
+                  <span className="start-name">{c.name}</span>
+                  {c.document_count !== undefined && (
+                    <span className="muted small num">
+                      {t("chat.startCount", { n: c.document_count })}
+                    </span>
+                  )}
+                  <span className="start-action">{t("chat.startLimit")}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ConversationList({
   chats,
   loading,
@@ -64,47 +154,57 @@ function ConversationList({
 }) {
   return (
     <div className="chat-list">
-      <Button label={t("chat.newChat")} icon="pi pi-plus" className="w-full" onClick={onNew} />
-      <h2 className="small muted">{t("chat.conversations")}</h2>
+      <Button
+        label={t("chat.newChat")}
+        icon="pi pi-plus"
+        severity="secondary"
+        className="w-full"
+        onClick={onNew}
+      />
       {loading && chats.length === 0 ? (
         <ProgressSpinner style={{ width: 32, height: 32 }} aria-label={t("app.loading")} />
       ) : chats.length === 0 ? (
         <p className="muted small">{t("chat.noConversations")}</p>
       ) : (
-        <ul>
-          {chats.map((c) => (
-            <li key={c.id} className={c.id === activeId ? "active" : undefined}>
-              <button
-                type="button"
-                className="chat-item"
-                aria-current={c.id === activeId ? "page" : undefined}
-                onClick={() => onSelect(c.id)}
-              >
-                <span className="chat-title">{c.title ?? t("chat.untitled")}</span>
-                <span className="small muted">{formatDateTime(c.updated_at)}</span>
-              </button>
-              <div className="chat-item-actions">
-                <Button
-                  icon="pi pi-pencil"
-                  text
-                  rounded
-                  size="small"
-                  aria-label={t("chat.rename")}
-                  onClick={() => onRename(c)}
-                />
-                <Button
-                  icon="pi pi-trash"
-                  text
-                  rounded
-                  size="small"
-                  severity="danger"
-                  aria-label={t("app.delete")}
-                  onClick={() => onDelete(c)}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
+        groupChats(chats).map((group) => (
+          <div key={group.label} className="chat-group">
+            <h2>{t(group.label)}</h2>
+            <ul>
+              {group.chats.map((c) => (
+                <li key={c.id} className={c.id === activeId ? "active" : undefined}>
+                  <button
+                    type="button"
+                    className="chat-item"
+                    aria-current={c.id === activeId ? "page" : undefined}
+                    onClick={() => onSelect(c.id)}
+                  >
+                    <span className="chat-title">{c.title ?? t("chat.untitled")}</span>
+                    <span className="chat-time">{formatShortWhen(c.updated_at)}</span>
+                  </button>
+                  <div className="chat-item-actions">
+                    <Button
+                      icon="pi pi-pencil"
+                      text
+                      rounded
+                      size="small"
+                      aria-label={t("chat.rename")}
+                      onClick={() => onRename(c)}
+                    />
+                    <Button
+                      icon="pi pi-trash"
+                      text
+                      rounded
+                      size="small"
+                      severity="danger"
+                      aria-label={t("app.delete")}
+                      onClick={() => onDelete(c)}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
       )}
     </div>
   );
@@ -321,12 +421,40 @@ export function ChatPage() {
     />
   );
   const activeFilters = documentIds.length + categoryIds.length;
+  const readyCount = readyDocs.data?.total;
+  const scopeParts = [
+    documentIds.length === 1
+      ? t("chat.scopeDocument")
+      : documentIds.length > 1 && t("chat.scopeDocuments", { n: documentIds.length }),
+    categoryIds.length === 1
+      ? t("chat.scopeCategory")
+      : categoryIds.length > 1 && t("chat.scopeCategories", { n: categoryIds.length }),
+  ].filter(Boolean);
+  const scope = scopeParts.length
+    ? scopeParts.join(", ")
+    : readyCount === 1
+      ? t("chat.scopeOnly")
+      : readyCount
+        ? t("chat.scopeAllCount", { n: readyCount })
+        : t("chat.scopeAll");
+
+  function limitTo(kind: "document" | "category", id: string) {
+    if (kind === "document") setDocumentIds([id]);
+    else setCategoryIds([id]);
+    setShowFilters(true);
+    inputRef.current?.focus();
+  }
   const title = chats.data?.items.find((c) => c.id === chatId)?.title;
 
   return (
     <section className="chat-page">
       <aside className="chat-aside">{list}</aside>
-      <Sidebar visible={listOpen} onHide={() => setListOpen(false)} header={t("chat.conversations")}>
+      <Sidebar
+        visible={listOpen}
+        onHide={() => setListOpen(false)}
+        header={t("chat.conversations")}
+        className="menu-sheet"
+      >
         {list}
       </Sidebar>
 
@@ -342,10 +470,10 @@ export function ChatPage() {
           />
           <h1>{chatId ? (title ?? t("chat.untitled")) : t("chat.newChat")}</h1>
           <Button
-            icon="pi pi-filter"
+            icon="pi pi-sliders-h"
             label={activeFilters ? t("chat.filtersActive", { n: activeFilters }) : t("chat.filters")}
             text={!activeFilters}
-            outlined={activeFilters > 0}
+            severity={activeFilters ? "secondary" : undefined}
             size="small"
             aria-expanded={showFilters}
             aria-controls="chat-filters"
@@ -392,64 +520,82 @@ export function ChatPage() {
         )}
 
         <div className="messages" role="log" aria-live="polite" aria-busy={streaming}>
-          {loadingChat ? (
-            <div className="center-block">
-              <ProgressSpinner aria-label={t("app.loading")} />
-            </div>
-          ) : chatError !== null ? (
-            <ErrorState error={chatError} onRetry={() => {
-                loadedId.current = null;
-                setLoaded(null);
-                setReloadTick((n) => n + 1);
-              }} />
-          ) : messages.length === 0 ? (
-            <div className="empty-state">
-              <i className="pi pi-comments" aria-hidden="true" />
-              <p>{t("chat.welcome")}</p>
-            </div>
-          ) : (
-            messages.map((m) => (
-              <MessageItem
-                key={m.id}
-                message={m}
-                streaming={streaming && m.id === DRAFT_ID}
-                onOpenSource={setSource}
-                onRate={m.role === "assistant" ? (r) => rate(m, r) : undefined}
+          <div className="messages-column">
+            {loadingChat ? (
+              <div className="center-block">
+                <ProgressSpinner aria-label={t("app.loading")} />
+              </div>
+            ) : chatError !== null ? (
+              <ErrorState error={chatError} onRetry={() => {
+                  loadedId.current = null;
+                  setLoaded(null);
+                  setReloadTick((n) => n + 1);
+                }} />
+            ) : messages.length === 0 ? (
+              <ChatStart
+                documents={readyDocs.data?.items}
+                categories={categories.data}
+                onLimitDocument={(id) => limitTo("document", id)}
+                onLimitCategory={(id) => limitTo("category", id)}
               />
-            ))
-          )}
-          <div ref={bottomRef} />
+            ) : (
+              messages.map((m) => (
+                <MessageItem
+                  key={m.id}
+                  message={m}
+                  streaming={streaming && m.id === DRAFT_ID}
+                  onOpenSource={setSource}
+                  onRate={m.role === "assistant" ? (r) => rate(m, r) : undefined}
+                />
+              ))
+            )}
+            <div ref={bottomRef} />
+          </div>
         </div>
 
         <form className="composer" onSubmit={ask}>
-          <InputTextarea
-            ref={inputRef}
-            value={question}
-            rows={2}
-            autoResize
-            maxLength={MAX_QUESTION}
-            placeholder={t("chat.placeholder")}
-            aria-label={t("chat.placeholder")}
-            disabled={loadingChat}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          {streaming ? (
-            <Button
+          <div className="composer-box">
+            <InputTextarea
+              ref={inputRef}
+              value={question}
+              rows={1}
+              autoResize
+              maxLength={MAX_QUESTION}
+              placeholder={t("chat.placeholder")}
+              aria-label={t("chat.placeholder")}
+              disabled={loadingChat}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={onKeyDown}
+            />
+            {streaming ? (
+              <Button
+                type="button"
+                icon="pi pi-stop-circle"
+                label={t("chat.stop")}
+                severity="secondary"
+                onClick={() => abortRef.current?.abort()}
+              />
+            ) : (
+              <Button
+                type="submit"
+                icon="pi pi-arrow-up"
+                aria-label={t("chat.send")}
+                disabled={!question.trim() || loadingChat}
+              />
+            )}
+          </div>
+          <div className="composer-foot">
+            <button
               type="button"
-              icon="pi pi-stop-circle"
-              label={t("chat.stop")}
-              severity="secondary"
-              onClick={() => abortRef.current?.abort()}
-            />
-          ) : (
-            <Button
-              type="submit"
-              icon="pi pi-send"
-              label={t("chat.send")}
-              disabled={!question.trim() || loadingChat}
-            />
-          )}
+              className="scope-button"
+              aria-expanded={showFilters}
+              aria-controls="chat-filters"
+              onClick={() => setShowFilters((v) => !v)}
+            >
+              {t("chat.scope")} <strong>{scope}</strong>
+            </button>
+            <span className="kbd-hint">{t("chat.keys")}</span>
+          </div>
         </form>
       </div>
 

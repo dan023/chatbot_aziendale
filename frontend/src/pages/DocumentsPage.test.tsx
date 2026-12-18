@@ -9,6 +9,12 @@ import { DocumentsPage } from "./DocumentsPage";
 const base = {
   "GET /api/v1/auth/me": USER,
   "GET /api/v1/categories": page([CATEGORY]),
+  "GET /api/v1/documents/summary": {
+    total: 9,
+    recent: 4,
+    recent_days: 7,
+    by_status: { uploaded: 0, processing: 0, ready: 7, error: 2 },
+  },
 };
 
 describe("DocumentsPage", () => {
@@ -88,5 +94,27 @@ describe("DocumentsPage", () => {
     renderApp(<DocumentsPage />);
     await screen.findByRole("link", { name: "Listino 2026" });
     expect(screen.queryByRole("button", { name: "Elimina" })).not.toBeInTheDocument();
+  });
+
+  it("viste laterali con conteggi, una alla volta e combinate con gli altri filtri (FR-DOC-011)", async () => {
+    const { calls } = mockApi({ ...base, "GET /api/v1/documents": page([makeDoc()]) });
+    renderApp(<DocumentsPage />, { route: "/?category_id=c1" });
+    const views = await screen.findByRole("navigation", { name: "Viste" });
+    expect(await within(views).findByRole("button", { name: "Con errori 2" })).toBeInTheDocument();
+    expect(within(views).getByRole("button", { name: "Tutti 9" })).toHaveAttribute("aria-current");
+
+    const last = (path: string) => calls.filter((c) => c.path === path).at(-1)!.url.searchParams;
+    await userEvent.click(within(views).getByRole("button", { name: /Con errori/ }));
+    await waitFor(() => expect(last("/api/v1/documents").get("status")).toBe("error"));
+    expect(last("/api/v1/documents").get("category_id")).toBe("c1");
+    // I conteggi non dipendono dalla vista scelta
+    expect(last("/api/v1/documents/summary").get("status")).toBeNull();
+
+    await userEvent.click(within(views).getByRole("button", { name: /Ultimi caricati/ }));
+    await waitFor(() => expect(last("/api/v1/documents").get("recent_days")).toBe("7"));
+    expect(last("/api/v1/documents").get("status")).toBeNull();
+    expect(within(views).getByRole("button", { name: /Ultimi caricati/ })).toHaveAttribute(
+      "aria-current",
+    );
   });
 });

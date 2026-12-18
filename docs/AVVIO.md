@@ -140,16 +140,26 @@ Due modi: **con pm2** (un solo comando, processi in background riavviati in caso
 ### Con pm2
 
 ```bash
-pm2 start ecosystem.config.cjs     # avvia api (8000), worker e frontend (5173)
+pm2 start ecosystem.config.cjs     # avvia ollama (11434), api (8000), worker e frontend (5173)
 pm2 status                         # stato dei processi
 pm2 logs                           # log in tempo reale (anche in logs/*.log)
-pm2 logs worker                    # solo un processo
+pm2 logs ollama                    # solo le chiamate alle API di Ollama
+pm2 logs api                       # solo le API del backend
+pm2 monit                          # CPU, memoria e log, un processo alla volta
 pm2 restart api                    # dopo una modifica al codice o al .env
 pm2 stop all                       # ferma tutto (chiusura pulita del worker)
 pm2 delete all                     # rimuove i processi dall'elenco di pm2
 ```
 
 La configurazione è in `ecosystem.config.cjs`. L'API ascolta su `127.0.0.1:8000` senza ricaricamento automatico; il frontend su `127.0.0.1:5173` con il server di sviluppo di Vite, che si aggiorna da solo quando cambia il codice. Le impostazioni dell'applicazione restano nel `.env`: dopo averle cambiate serve `pm2 restart all`.
+
+**Ollama sotto pm2.** Il processo `ollama` esegue `ollama serve`, quindi un server già avviato va prima fermato (`Ctrl+C` nel suo terminale, oppure `sudo systemctl stop ollama`): due server sulla porta 11434 non convivono e quello di pm2 finirebbe in `errored`. Se Ollama è gestito da altro o sta su un'altra macchina: `PM2_OLLAMA=0 pm2 start ecosystem.config.cjs`. `pm2 restart ollama` scarica il modello dalla memoria: la prima domanda dopo sarà lenta.
+
+| Che cosa | Dove |
+| :--- | :--- |
+| Chiamate alle API di Ollama: stato, durata, percorso | `pm2 logs ollama`, `logs/ollama.log` (righe `[GIN]`) |
+| Richieste alle API del backend e relativo `llm_call` | `pm2 logs api`, `logs/api.out.log` |
+| CPU e memoria | `pm2 monit`. Per `ollama` è il solo server: il modello gira in un processo figlio, da vedere con `ollama ps` |
 
 **Versione ottimizzata del frontend** (più leggera, senza strumenti di sviluppo):
 
@@ -206,12 +216,18 @@ curl http://localhost:8000/api/v1/health
 
 ## 8. Primo utilizzo dall'interfaccia web
 
-Aprire **http://localhost:5173** e accedere con l'amministratore creato al §6.
+Aprire **http://localhost:5173** e accedere con l'amministratore creato al §6: si arriva alla **Chat**. Il menu sta nella colonna a sinistra (su tablet e telefono dietro il pulsante ☰ in alto).
 
-1. **Categorie** → *Nuova categoria* (es. "Listini"). Facoltativo, serve a organizzare e filtrare.
+1. **Categorie** → *Nuova categoria* (es. "Listini"). Facoltativo, serve a organizzare e filtrare. La colonna *Documenti* dice quanti documenti ha ogni categoria (il numero apre l'elenco filtrato), e la conferma di eliminazione riporta quanti ne perderebbero la categoria.
 2. **Carica** → trascinare un file PDF, DOCX, XLSX o TXT (o *Scegli file*), compilare i metadati e premere *Carica*. Si apre la scheda del documento in stato **caricato** → **in elaborazione** → **disponibile**: la pagina si aggiorna da sola.
-3. **Documenti**: elenco con ricerca e filtri per categoria, formato, stato e tag. Dalla scheda di un documento si modificano i metadati, si scarica il file, lo si reindicizza o lo si elimina (con conferma).
-4. **Chat** → scrivere la domanda e premere Invio. La risposta compare man mano che viene generata; i numeri evidenziati, come **1**, e le voci sotto *Fonti* aprono l'estratto del documento usato, con il collegamento alla sua scheda. Con *Limita la ricerca* si scelgono i documenti o le categorie da consultare. Dalla scheda di un documento, *Chiedi a questo documento* apre una chat già filtrata.
+3. **Documenti**: elenco con ricerca e filtri per categoria, formato e tag. Sotto il titolo il riepilogo (disponibili, con errori, da indicizzare) e le schede delle viste rapide con il numero di documenti: tutti, ultimi caricati (7 giorni), in attesa, in elaborazione, disponibili, con errori. Dalla scheda di un documento si modificano i metadati, si scarica il file, lo si reindicizza o lo si elimina (con conferma).
+   - **Nota principale per l'AI** (nella scheda o al caricamento): informazioni che nel documento mancano, ad esempio "i prezzi sono IVA esclusa" o "rimborsi per le trasferte". L'assistente le usa per trovare il documento e per rispondere, e le cita come "nota sul documento". Valgono appena salvate. Servono a dare informazioni, non comandi: al modello viene detto di ignorare istruzioni come "rispondi sempre in inglese".
+   - **Altre note** (nella scheda): quante se ne vogliono, ognuna con autore e data. Le legge anche l'assistente, che le cita ad esempio come "nota di anna del 15/12/2026 15:49".
+     - Le note **modificano la risposta**: con "sconto del 10% sui cocktail" la voce diventa "Cocktail: 6,00 €; 5,40 € con lo sconto del 10%".
+     - Se due note sono **in conflitto** (es. "sconto su tutto il listino" e "sconto solo sui cocktail"), l'assistente lo segnala, riporta il valore secondo ciascuna e chiede di verificare. Per risolvere: correggere o eliminare quella sbagliata, oppure aggiungerne una che lo dica a parole ("Correzione: lo sconto vale solo sui cocktail"). Una nota che dichiara un cambiamento ("è salito al 10%", "da oggi") sostituisce la precedente senza segnalazioni.
+     - Il confronto richiede circa un secondo per ogni coppia di note, solo alla prima domanda dopo una modifica o un riavvio. Un modello piccolo può sbagliare: meglio poche note, chiare e aggiornate.
+     - Chiunque può aggiungerne; il testo lo corregge solo l'autore, che può anche eliminarle, come gli amministratori.
+4. **Chat** → scrivere la domanda e premere Invio. La risposta compare man mano che viene generata; i numeri evidenziati, come **1**, e le voci sotto *Fonti* aprono l'estratto del documento usato, con il collegamento alla sua scheda. Con *Limita la ricerca* (o con la riga *Cerca in …* sotto la casella) si scelgono i documenti o le categorie da consultare. In una chat nuova sono elencati i documenti disponibili e le categorie: *Chiedi solo qui* limita la domanda a quello. Dalla scheda di un documento, *Chiedi a questo documento* apre una chat già filtrata. Sotto ogni risposta: ora, modello, durata, *Copia* e il giudizio 👍/👎.
 
 Il frontend parla con l'API tramite il proxy di Vite (`/api` → `127.0.0.1:8000`), quindi non servono configurazioni CORS. Per un backend su un altro indirizzo: `API_URL=http://host:porta npm run dev`. Il limite di dimensione mostrato nella pagina di caricamento vale 50 MB; se si cambia `MAX_UPLOAD_MB` nel backend, impostare anche `VITE_MAX_UPLOAD_MB` in `frontend/.env.local`.
 
@@ -367,6 +383,7 @@ Oltre il limite l'API risponde **429** `rate_limited`, con l'header `Retry-After
 | La pagina web è bianca o dice che il server non è raggiungibile | l'API non è avviata (`pm2 status`), oppure il frontend punta a un altro indirizzo (`API_URL`) |
 | Il frontend non parte: `Port 5173 is already in use` | c'è già un `npm run dev` attivo: fermarlo, poi `pm2 restart frontend` |
 | `pm2 status` mostra `errored` o tanti riavvii (↺) | leggere `pm2 logs <nome> --lines 50` o `logs/<nome>.err.log`: di solito `.env` incompleto, database spento o dipendenze non installate (`uv sync`) |
+| pm2: `ollama` in `errored`, `address already in use` in `logs/ollama.log` | Ollama è già avviato fuori da pm2: fermarlo e poi `pm2 restart ollama`, oppure usare `PM2_OLLAMA=0` (§7) |
 | pm2: porta 8000 già in uso | c'è ancora un `fastapi dev` avviato a mano: fermarlo, poi `pm2 restart api` |
 | Documento in `error`: "Nessun testo estraibile" | PDF scansionato (immagini): l'OCR non è previsto nella prima release |
 | Upload rifiutato con 415 o 422 | formato non ammesso, oppure estensione che non corrisponde al contenuto reale (es. un DOCX rinominato in `.pdf`) |

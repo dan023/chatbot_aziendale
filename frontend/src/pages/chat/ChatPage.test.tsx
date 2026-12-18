@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { CATEGORY, SOURCE, makeMessage, page } from "../../test/fixtures";
+import { CATEGORY, SOURCE, makeDoc, makeMessage, page } from "../../test/fixtures";
 import { json, mockApi, renderApp, sseResponse, USER } from "../../test/utils";
 import { ChatPage } from "./ChatPage";
 
@@ -131,5 +131,29 @@ describe("ChatPage (FR-AI-*, FR-UI-003)", () => {
     expect(await screen.findByText("Risposta")).toBeInTheDocument();
     const posts = calls.filter((c) => c.method === "POST").map((c) => c.path);
     expect(posts).toEqual(["/api/v1/chats", "/api/v1/chats/ch1/messages"]);
+  });
+
+  it("chat nuova: si parte da un documento disponibile e la domanda resta limitata a quello", async () => {
+    const { calls } = mockApi({
+      ...base,
+      "GET /api/v1/documents": page([makeDoc()]),
+      "POST /api/v1/chats": () => json(CHAT, 201),
+      "POST /api/v1/chats/ch1/messages": () =>
+        sseResponse([
+          ["user_message", userMsg],
+          ["done", makeMessage({ id: "a1", content: "Risposta", sources: [] })],
+        ]),
+    });
+    renderApp(<ChatPage />, { route: "/chat", path: "/chat/:id?" });
+
+    expect(await screen.findByText("l'unico documento disponibile")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /Listino 2026/ }));
+    expect(screen.getByText("1 documento scelto")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/Fai una domanda/), "Quanto costa?{Enter}");
+    await waitFor(() => expect(calls.some((c) => c.url.pathname.endsWith("/messages"))).toBe(true));
+    expect(calls.find((c) => c.url.pathname.endsWith("/messages"))!.body).toMatchObject({
+      document_ids: ["d1"],
+    });
   });
 });

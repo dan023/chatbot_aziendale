@@ -31,7 +31,7 @@ function NotFound() {
   return (
     <div className="empty-state">
       <p>{t("app.notFound")}</p>
-      <Link to="/documents">
+      <Link to="/chat">
         <Button label={t("app.goHome")} text />
       </Link>
     </div>
@@ -57,7 +57,7 @@ export function AppRoutes() {
           </RequireAuth>
         }
       >
-        <Route index element={<Navigate to="/documents" replace />} />
+        <Route index element={<Navigate to="/chat" replace />} />
         <Route path="documents" element={<DocumentsPage />} />
         <Route path="documents/:id" element={<DocumentDetailRoute />} />
         <Route path="upload" element={<UploadPage />} />

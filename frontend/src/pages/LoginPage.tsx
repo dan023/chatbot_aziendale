@@ -1,5 +1,4 @@
 import { Button } from "primereact/button";
-import { Card } from "primereact/card";
 import { InputText } from "primereact/inputtext";
 import { Message } from "primereact/message";
 import { Password } from "primereact/password";
@@ -9,6 +8,7 @@ import { Navigate, useLocation, useNavigate } from "react-router";
 
 import { useAuth } from "../auth/AuthContext";
 import { errorText } from "../components/ToastProvider";
+import { BrandMark } from "../components/BrandMark";
 import { t } from "../i18n";
 
 export function LoginPage() {
@@ -22,7 +22,7 @@ export function LoginPage() {
   const [error, setError] = useState<unknown>(null);
 
   const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname;
-  if (user) return <Navigate to={from ?? "/documents"} replace />;
+  if (user) return <Navigate to={from ?? "/chat"} replace />;
 
   const usernameInvalid = submitted && !username.trim();
   const passwordInvalid = submitted && !password;
@@ -35,7 +35,7 @@ export function LoginPage() {
     setError(null);
     try {
       await login(username.trim(), password);
-      navigate(from ?? "/documents", { replace: true });
+      navigate(from ?? "/chat", { replace: true });
     } catch (err) {
       setError(err);
       setPassword("");
@@ -45,9 +45,22 @@ export function LoginPage() {
   }
 
   return (
-    <div className="center-screen login-bg">
-      <Card className="login-card" title={t("login.title")} subTitle={t("login.subtitle")}>
-        <form onSubmit={onSubmit} noValidate className="form-grid">
+    <div className="login-page">
+      <div className="login-intro">
+        <div className="brand">
+          <BrandMark size={24} />
+          <span className="brand-name">{t("app.name")}</span>
+        </div>
+        <div className="login-story">
+          <div className="login-claim">
+            <h1>{t("login.claim")}</h1>
+            <p>{t("login.subtitle")}</p>
+          </div>
+        </div>
+      </div>
+      <div className="login-form-side">
+        <form onSubmit={onSubmit} noValidate className="form-grid login-form">
+          <h2>{t("login.title")}</h2>
           {sessionExpired && !error && <Message severity="warn" text={t("login.sessionExpired")} />}
           {error !== null && <Message severity="error" text={errorText(error)} />}
           <div className="field">
@@ -87,7 +100,7 @@ export function LoginPage() {
           </div>
           <Button type="submit" label={t("login.submit")} icon="pi pi-sign-in" loading={busy} />
         </form>
-      </Card>
+      </div>
     </div>
   );
 }
