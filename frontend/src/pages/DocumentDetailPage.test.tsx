@@ -37,6 +37,29 @@ describe("DocumentDetailPage (FR-META-*, AC-003)", () => {
     expect(await screen.findByRole("heading", { name: "Listino 2027" })).toBeInTheDocument();
   });
 
+  it("un tag scritto senza Invio attiva Salva e viene salvato (FR-META-003)", async () => {
+    const { calls } = mockApi({
+      "GET /api/v1/auth/me": USER,
+      "GET /api/v1/categories": page([CATEGORY]),
+      "GET /api/v1/documents/d1/notes": page([]),
+      "GET /api/v1/documents/d1": makeDoc(),
+      "PATCH /api/v1/documents/d1": makeDoc(),
+    });
+    renderApp(<DocumentDetailPage />, opts);
+
+    const tags = await screen.findByLabelText("Tag");
+    const save = screen.getByRole("button", { name: "Salva" });
+    expect(save).toBeDisabled();
+    await userEvent.type(tags, "fornitori");
+    expect(save).toBeEnabled();
+
+    await userEvent.click(save);
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+    expect(calls.find((c) => c.method === "PATCH")!.body).toMatchObject({
+      tags: expect.arrayContaining(["fornitori"]),
+    });
+  });
+
   it("documento in errore: messaggio e dettaglio tecnico per l'admin (AC-011)", async () => {
     mockApi({
       "GET /api/v1/auth/me": { ...USER, role: "admin" },

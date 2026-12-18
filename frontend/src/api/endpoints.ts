@@ -14,6 +14,7 @@ import type {
   Category,
   Conversation,
   ConversationDetail,
+  DocumentFacets,
   DocumentFilters,
   DocumentItem,
   DocumentNote,
@@ -67,6 +68,7 @@ export const documentSummary = (filters: DocumentFilters) =>
   request<DocumentSummary>("/documents/summary", {
     query: { ...filters, status: undefined, recent_days: undefined },
   });
+export const getDocumentFacets = () => request<DocumentFacets>("/documents/facets");
 export const getDocument = (id: string) => request<DocumentItem>(`/documents/${id}`);
 export const updateDocument = (id: string, body: Partial<MetadataInput>) =>
   request<DocumentItem>(`/documents/${id}`, { method: "PATCH", body });

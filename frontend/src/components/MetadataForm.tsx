@@ -39,6 +39,17 @@ interface Props {
   categoriesLoading?: boolean;
   disabled?: boolean;
   onChange: (value: MetadataInput) => void;
+  /** Testo scritto nel campo dei tag e non ancora diventato un tag (manca Invio o virgola) */
+  onPendingTagChange?: (text: string) => void;
+}
+
+const cleanTag = (tag: string) => tag.trim().slice(0, LIMITS.tag);
+
+/** I tag con l'eventuale testo ancora da confermare, come se fosse stato premuto Invio. */
+export function withPendingTag(value: MetadataInput, pending: string): MetadataInput {
+  const tag = cleanTag(pending);
+  if (!tag || value.tags.includes(tag) || value.tags.length >= LIMITS.tags) return value;
+  return { ...value, tags: [...value.tags, tag] };
 }
 
 export function MetadataForm({
@@ -48,6 +59,7 @@ export function MetadataForm({
   categoriesLoading,
   disabled,
   onChange,
+  onPendingTagChange,
 }: Props) {
   const set = <K extends keyof MetadataInput>(key: K, v: MetadataInput[K]) =>
     onChange({ ...value, [key]: v });
@@ -116,7 +128,14 @@ export function MetadataForm({
           onChange={(e) => set("category_ids", e.value as string[])}
         />
       </div>
-      <div className="field span-2">
+      <div
+        className="field span-2"
+        // Chips non segnala il testo in corso: lo si legge dall'evento input che risale
+        onInput={(e) => {
+          const target = e.target as HTMLInputElement;
+          if (target.id === id("tags")) onPendingTagChange?.(target.value);
+        }}
+      >
         <label htmlFor={id("tags")}>{t("meta.tags")}</label>
         <Chips
           inputId={id("tags")}
@@ -124,14 +143,13 @@ export function MetadataForm({
           max={LIMITS.tags}
           separator=","
           allowDuplicate={false}
+          addOnBlur
           disabled={disabled}
           aria-describedby={id("tags-hint")}
-          onChange={(e) =>
-            set(
-              "tags",
-              (e.value ?? []).map((tag) => tag.trim().slice(0, LIMITS.tag)).filter(Boolean),
-            )
-          }
+          onChange={(e) => {
+            onPendingTagChange?.("");
+            set("tags", (e.value ?? []).map(cleanTag).filter(Boolean));
+          }}
         />
         <small id={id("tags-hint")} className="hint">
           {t("meta.tagsHint")}

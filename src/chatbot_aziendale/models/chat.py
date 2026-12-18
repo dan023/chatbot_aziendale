@@ -68,7 +68,8 @@ class Message(UUIDPkMixin, Base):
     )
 
     # --- Solo per le risposte AI ---
-    # Filtri richiesti dall'utente (FR-AI-003): {"document_ids": [...], "category_ids": [...]}
+    # Filtri richiesti dall'utente (FR-AI-003), solo quelli impostati: document_ids,
+    # category_ids, authors, tags, file_types, date_from, date_to
     filters: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Frammenti forniti a Ollama, con posizione: istantanea al momento della risposta
     sources: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)

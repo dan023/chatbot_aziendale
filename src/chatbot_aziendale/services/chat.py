@@ -38,7 +38,13 @@ from chatbot_aziendale.models.document import Document
 from chatbot_aziendale.models.user import User
 from chatbot_aziendale.services import prompt
 from chatbot_aziendale.services.note_conflicts import compare_notes
-from chatbot_aziendale.services.search import SearchHit, count_terms, load_notes, search_chunks
+from chatbot_aziendale.services.search import (
+    SearchFilters,
+    SearchHit,
+    count_terms,
+    load_notes,
+    search_chunks,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -181,17 +187,23 @@ async def rate_message(
 class PreparedQuestion:
     conversation: Conversation
     question: str
-    document_ids: list[uuid.UUID] = field(default_factory=list)
-    category_ids: list[uuid.UUID] = field(default_factory=list)
+    search: SearchFilters = field(default_factory=SearchFilters)
 
     @property
-    def filters(self) -> dict[str, list[str]] | None:
-        if not self.document_ids and not self.category_ids:
-            return None
-        return {
-            "document_ids": [str(i) for i in self.document_ids],
-            "category_ids": [str(i) for i in self.category_ids],
+    def filters(self) -> dict[str, Any] | None:
+        """I filtri usati, salvati con la risposta (FR-AI-003): solo quelli impostati."""
+        s = self.search
+        saved: dict[str, Any] = {
+            "document_ids": [str(i) for i in s.document_ids],
+            "category_ids": [str(i) for i in s.category_ids],
+            "authors": list(s.authors),
+            "tags": list(s.tags),
+            "file_types": [str(t) for t in s.file_types],
+            "date_from": s.date_from.isoformat() if s.date_from else None,
+            "date_to": s.date_to.isoformat() if s.date_to else None,
         }
+        saved = {k: v for k, v in saved.items() if v}
+        return saved or None
 
 
 async def _check_exist(session: AsyncSession, model: type, ids: list[uuid.UUID], what: str) -> None:
@@ -212,13 +224,13 @@ async def prepare(
     user: User,
     *,
     question: str,
-    document_ids: list[uuid.UUID],
-    category_ids: list[uuid.UUID],
+    filters: SearchFilters | None = None,
 ) -> PreparedQuestion:
+    filters = filters or SearchFilters()
     conv = await get_conversation(session, conversation_id, user)
-    await _check_exist(session, Document, document_ids, "documenti")
-    await _check_exist(session, Category, category_ids, "categorie")
-    return PreparedQuestion(conv, question, document_ids, category_ids)
+    await _check_exist(session, Document, list(filters.document_ids), "documenti")
+    await _check_exist(session, Category, list(filters.category_ids), "categorie")
+    return PreparedQuestion(conv, question, filters)
 
 
 def _source(number: int, hit: SearchHit) -> dict[str, Any]:
@@ -349,8 +361,7 @@ async def run(
             session,
             query,
             limit=settings.rag_top_k,
-            document_ids=prepared.document_ids,
-            category_ids=prepared.category_ids,
+            filters=prepared.search,
             min_score=settings.rag_min_score,
         )
 

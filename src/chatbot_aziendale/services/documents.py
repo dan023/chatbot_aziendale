@@ -31,10 +31,12 @@ from chatbot_aziendale.models.category import Category
 from chatbot_aziendale.models.document import Document, DocumentStatus, document_categories
 from chatbot_aziendale.models.user import Role, User
 from chatbot_aziendale.schemas.document import (
+    DocumentFacets,
     DocumentFilters,
     DocumentMetadataIn,
     DocumentMetadataUpdate,
     DocumentSummary,
+    FacetValue,
 )
 from chatbot_aziendale.services import audit
 from chatbot_aziendale.services.file_validation import (
@@ -246,6 +248,31 @@ async def summarize_documents(
         recent=recent_total,
         recent_days=recent_days,
         by_status=by_status,
+    )
+
+
+async def list_facets(session: AsyncSession) -> DocumentFacets:
+    """Autori e tag dei documenti disponibili con il loro numero, per i filtri della chat
+    (FR-AI-003). Gli autori che differiscono solo per maiuscole o spazi sono uno solo, come
+    nella ricerca."""
+    ready = Document.status == DocumentStatus.READY
+    author_key = func.lower(func.btrim(Document.document_author))
+    authors = await session.execute(
+        select(func.min(func.btrim(Document.document_author)), func.count())
+        .where(ready, author_key != "")
+        .group_by(author_key)
+        .order_by(func.count().desc(), author_key)
+    )
+    tag = func.unnest(Document.tags).label("tag")
+    tagged = select(tag).where(ready).subquery()
+    tags = await session.execute(
+        select(tagged.c.tag, func.count())
+        .group_by(tagged.c.tag)
+        .order_by(func.count().desc(), tagged.c.tag)
+    )
+    return DocumentFacets(
+        authors=[FacetValue(value=v, count=n) for v, n in authors],
+        tags=[FacetValue(value=v, count=n) for v, n in tags],
     )
 
 

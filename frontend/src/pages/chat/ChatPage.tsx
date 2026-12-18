@@ -3,7 +3,6 @@ import { confirmDialog } from "primereact/confirmdialog";
 import { Dialog } from "primereact/dialog";
 import { InputText } from "primereact/inputtext";
 import { InputTextarea } from "primereact/inputtextarea";
-import { MultiSelect } from "primereact/multiselect";
 import { ProgressSpinner } from "primereact/progressspinner";
 import { Sidebar } from "primereact/sidebar";
 import { useEffect, useRef, useState } from "react";
@@ -11,13 +10,27 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import * as api from "../../api/endpoints";
-import type { Category, Conversation, DocumentItem, Message, Source } from "../../api/types";
+import type {
+  Category,
+  ChatFilters,
+  Conversation,
+  DocumentItem,
+  Message,
+  Source,
+} from "../../api/types";
 import { ErrorState } from "../../components/ErrorState";
 import { useNotify } from "../../components/ToastProvider";
 import { useAsync } from "../../hooks/useAsync";
 import { FileTypeIcon } from "../../components/FileTypeIcon";
 import { daysAgo, formatShortWhen, t } from "../../i18n";
 import type { MessageKey } from "../../i18n";
+import {
+  ChatFiltersPanel,
+  countFilters,
+  describeFilters,
+  filtersFromParams,
+  NO_FILTERS,
+} from "./ChatFiltersPanel";
 import { MessageItem } from "./MessageItem";
 import { SourceDialog } from "./SourceDialog";
 
@@ -219,14 +232,14 @@ export function ChatPage() {
   const chats = useAsync(() => api.listChats(), []);
   const readyDocs = useAsync(() => api.listDocuments({ status: "ready" }, { limit: 100 }), []);
   const categories = useAsync(api.allCategories, []);
+  const facets = useAsync(api.getDocumentFacets, []);
 
   // Storico della conversazione caricata; quella aperta nell'URL può essere ancora in arrivo
   const [loaded, setLoaded] = useState<LoadedChat | null>(null);
   const [question, setQuestion] = useState("");
   const [streaming, setStreaming] = useState(false);
-  const [documentIds, setDocumentIds] = useState<string[]>(() => params.getAll("document_id"));
-  const [categoryIds, setCategoryIds] = useState<string[]>(() => params.getAll("category_id"));
-  const [showFilters, setShowFilters] = useState(() => params.has("document_id"));
+  const [filters, setFilters] = useState<ChatFilters>(() => filtersFromParams(params));
+  const [showFilters, setShowFilters] = useState(() => countFilters(filters) > 0);
   const [source, setSource] = useState<Source | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ chat: Conversation; title: string } | null>(null);
@@ -301,7 +314,7 @@ export function ChatPage() {
 
       const events = api.askStream(
         targetId,
-        { content, document_ids: documentIds, category_ids: categoryIds },
+        { content, ...filters },
         controller.signal,
       );
       for await (const event of events) {
@@ -420,16 +433,9 @@ export function ChatPage() {
       onDelete={confirmDelete}
     />
   );
-  const activeFilters = documentIds.length + categoryIds.length;
+  const activeFilters = countFilters(filters);
   const readyCount = readyDocs.data?.total;
-  const scopeParts = [
-    documentIds.length === 1
-      ? t("chat.scopeDocument")
-      : documentIds.length > 1 && t("chat.scopeDocuments", { n: documentIds.length }),
-    categoryIds.length === 1
-      ? t("chat.scopeCategory")
-      : categoryIds.length > 1 && t("chat.scopeCategories", { n: categoryIds.length }),
-  ].filter(Boolean);
+  const scopeParts = describeFilters(filters);
   const scope = scopeParts.length
     ? scopeParts.join(", ")
     : readyCount === 1
@@ -439,8 +445,7 @@ export function ChatPage() {
         : t("chat.scopeAll");
 
   function limitTo(kind: "document" | "category", id: string) {
-    if (kind === "document") setDocumentIds([id]);
-    else setCategoryIds([id]);
+    setFilters((f) => ({ ...f, [kind === "document" ? "document_ids" : "category_ids"]: [id] }));
     setShowFilters(true);
     inputRef.current?.focus();
   }
@@ -469,54 +474,48 @@ export function ChatPage() {
             onClick={() => setListOpen(true)}
           />
           <h1>{chatId ? (title ?? t("chat.untitled")) : t("chat.newChat")}</h1>
-          <Button
-            icon="pi pi-sliders-h"
-            label={activeFilters ? t("chat.filtersActive", { n: activeFilters }) : t("chat.filters")}
-            text={!activeFilters}
-            severity={activeFilters ? "secondary" : undefined}
-            size="small"
-            aria-expanded={showFilters}
-            aria-controls="chat-filters"
-            onClick={() => setShowFilters((v) => !v)}
-          />
+          <div className="chat-header-actions">
+            {activeFilters > 0 && showFilters && (
+              <Button
+                label={t("chat.clearFilters")}
+                icon="pi pi-filter-slash"
+                aria-label={t("chat.clearFilters")}
+                text
+                size="small"
+                disabled={streaming}
+                onClick={() => setFilters(NO_FILTERS)}
+              />
+            )}
+            <Button
+              icon="pi pi-sliders-h"
+              label={
+                activeFilters === 1
+                  ? t("chat.filterActive")
+                  : activeFilters
+                    ? t("chat.filtersActive", { n: activeFilters })
+                    : t("chat.filters")
+              }
+              text={!activeFilters}
+              severity={activeFilters ? "secondary" : undefined}
+              size="small"
+              aria-expanded={showFilters}
+              aria-controls="chat-filters"
+              onClick={() => setShowFilters((v) => !v)}
+            />
+          </div>
         </div>
 
         {showFilters && (
-          <div id="chat-filters" className="chat-filters">
-            <div className="field">
-              <label htmlFor="filter-docs">{t("chat.filterDocuments")}</label>
-              <MultiSelect
-                inputId="filter-docs"
-                value={documentIds}
-                options={(readyDocs.data?.items ?? []).map((d) => ({
-                  label: d.metadata.title ?? d.file.original_name,
-                  value: d.id,
-                }))}
-                display="chip"
-                filter
-                loading={readyDocs.loading}
-                placeholder={t("chat.documentsPlaceholder")}
-                disabled={streaming}
-                onChange={(e) => setDocumentIds(e.value as string[])}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="filter-cats">{t("chat.filterCategories")}</label>
-              <MultiSelect
-                inputId="filter-cats"
-                value={categoryIds}
-                options={categories.data ?? []}
-                optionLabel="name"
-                optionValue="id"
-                display="chip"
-                filter
-                loading={categories.loading}
-                placeholder={t("chat.categoriesPlaceholder")}
-                disabled={streaming}
-                onChange={(e) => setCategoryIds(e.value as string[])}
-              />
-            </div>
-          </div>
+          <ChatFiltersPanel
+            value={filters}
+            onChange={setFilters}
+            documents={readyDocs.data?.items}
+            documentsLoading={readyDocs.loading}
+            categories={categories.data}
+            categoriesLoading={categories.loading}
+            facets={facets.data}
+            disabled={streaming}
+          />
         )}
 
         <div className="messages" role="log" aria-live="polite" aria-busy={streaming}>
