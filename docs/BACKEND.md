@@ -52,7 +52,7 @@ Tutte le rotte stanno sotto `/api/v1`. La documentazione interattiva è su `/api
 | Autenticazione | `POST /auth/login`, `POST /auth/refresh`, `GET /auth/me` |
 | Utenti (solo admin) | `GET`/`POST /users`, `GET`/`PATCH /users/{id}` |
 | Categorie | `GET`/`POST /categories`, `GET`/`PATCH`/`DELETE /categories/{id}` |
-| Documenti | `POST /documents` (caricamento), `GET /documents` (elenco con filtri), `GET /documents/summary` (conteggi per vista), `GET`/`PATCH`/`DELETE /documents/{id}`, `GET /documents/{id}/content` (download), `POST /documents/{id}/reindex` |
+| Documenti | `POST /documents` (caricamento), `GET /documents` (elenco con filtri), `GET /documents/summary` (conteggi per vista), `GET /documents/facets` (autori e tag per i filtri della chat), `GET`/`PATCH`/`DELETE /documents/{id}`, `GET /documents/{id}/content` (download), `POST /documents/{id}/reindex` |
 | Note | `GET`/`POST /documents/{id}/notes`, `PATCH`/`DELETE /documents/{id}/notes/{note_id}` |
 | Chat | `GET`/`POST /chats`, `GET`/`PATCH`/`DELETE /chats/{id}`, `POST /chats/{id}/messages` (domanda, anche `?stream=true`), `PUT /chats/{id}/messages/{message_id}/feedback` |
 | Monitoraggio | `GET /health`, `GET /health/live`, `GET /metrics` (admin o `METRICS_TOKEN`) |
@@ -98,7 +98,7 @@ Tutto avviene in `services/chat.py`.
 - `prepare` valida la richiesta: conversazione, lunghezza, filtri. I suoi errori sono normali errori 4xx.
 - `run` è un generatore di eventi. Lo stesso generatore produce sia il flusso SSE (`?stream=true`) sia la risposta JSON.
 
-1. **Salvataggio della domanda.** Si salva per prima, al massimo `CHAT_MAX_QUESTION_CHARS` (4.000), così non si perde se dopo qualcosa va storto. I filtri facoltativi limitano la ricerca a documenti o categorie.
+1. **Salvataggio della domanda.** Si salva per prima, al massimo `CHAT_MAX_QUESTION_CHARS` (4.000), così non si perde se dopo qualcosa va storto. I filtri facoltativi limitano la ricerca (vedi sotto) e vengono salvati con la risposta.
 2. **Ricerca** (`services/search.py`):
     - prende le radici delle parole della domanda in **OR** (non `websearch_to_tsquery`, che richiederebbe tutte le parole);
     - ordina con `ts_rank_cd` e tiene i migliori `RAG_TOP_K` (6), solo da documenti `ready`;
@@ -129,6 +129,27 @@ Tutto avviene in `services/chat.py`.
 In tutti questi casi la domanda resta salvata. La risposta diventa un messaggio con stato `error`, un `error_code` e HTTP 502, 503 o 504, e la conversazione resta utilizzabile.
 
 **Caricamento a freddo.** Il primo caricamento del modello richiede circa 90 s. Per evitarlo, il worker lo precarica all'avvio (`WORKER_WARMUP_LLM`): è solo un caricamento senza generazione, non un `pull`. Ollama poi lo tiene in memoria per `OLLAMA_KEEP_ALIVE` (30 minuti).
+
+### Filtri della domanda (FR-AI-003)
+
+La richiesta può limitare la ricerca con questi campi di `AskRequest`, raccolti in `SearchFilters` (`services/search.py`):
+
+| Campo | Condizione SQL |
+| :--- | :--- |
+| `document_ids` | il documento è tra quelli indicati |
+| `category_ids` | il documento ha almeno una delle categorie |
+| `authors` | `lower(btrim(document_author))` è tra gli autori, confrontati senza maiuscole né spazi ai bordi |
+| `tags` | il documento ha almeno uno dei tag (`tags && :tags`) |
+| `file_types` | il formato è tra quelli indicati (`pdf`, `docx`, `xlsx`, `txt`) |
+| `date_from`, `date_to` | la data del documento è nell'intervallo; i documenti senza data sono esclusi |
+
+- Filtri diversi si combinano in AND, i valori dello stesso filtro in OR.
+- Le stesse condizioni valgono per i frammenti e per le note.
+- Documenti o categorie inesistenti danno 422, e così un intervallo di date invertito.
+- Se con i filtri non si trova nulla, la risposta è `no_sources` e Ollama non viene chiamato.
+- `Message.filters` conserva solo i filtri impostati.
+
+`GET /documents/facets` restituisce autori e tag dei documenti `ready`, con il numero di documenti per ciascuno. Gli autori che differiscono solo per maiuscole o spazi contano come uno. L'interfaccia li propone nel pannello dei filtri, dove si può anche scrivere un valore che non compare.
 
 ## Note per l'AI e conflitti tra note
 
