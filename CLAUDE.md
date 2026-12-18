@@ -94,6 +94,7 @@ ecosystem.config.cjs # pm2
 - `httpx.ASGITransport` bufferizza l'intera risposta: per verificare lo streaming reale serve un server uvicorn vero.
 - pm2 (`ecosystem.config.cjs`): processo `ollama` (`ollama serve`, log `logs/ollama.log`, escluso con `PM2_OLLAMA=0`) separato da `api`; `interpreter: "none"` con gli eseguibili di `.venv/bin`, non `uv run`, altrimenti pm2 misura CPU e memoria dell'involucro; il processo `frontend` si aggiunge solo se esiste `frontend/package.json` (`NODE_ENV=production` → `vite preview`); log in `logs/`. Il worker gestisce SIGINT/SIGTERM (`kill_timeout` 30 s).
 - Guida utente all'avvio: `docs/AVVIO.md` — aggiornarla quando cambiano comandi, variabili o processi.
+- Funzionamento del backend: `docs/BACKEND.md` (schema in `docs/img/architettura.png`) — aggiornarlo quando cambiano flussi, rotte o impostazioni.
 - Osservabilità:
   - `services/monitoring.py` contiene i controlli usati sia da `/health` sia da `/metrics`. Gli stati che vivono nel DB (documenti per stato, coda, worker) si leggono al momento della richiesta, così valgono anche per il worker, che è un processo separato.
   - Ogni worker scrive un battito in `worker_heartbeats` ogni `WORKER_HEARTBEAT_INTERVAL_S` e cancella la propria riga alla chiusura. Si considera attivo se l'ultimo battito è più recente di `WORKER_HEARTBEAT_TIMEOUT_S`, misurato con l'orologio del DB.
