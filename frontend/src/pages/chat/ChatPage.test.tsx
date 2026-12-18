@@ -162,6 +162,33 @@ describe("ChatPage (FR-AI-*, FR-UI-003)", () => {
     });
   });
 
+  it("autore scritto a mano: si aggiunge con Invio anche se non è tra quelli proposti", async () => {
+    const { calls } = mockApi({
+      ...base,
+      "GET /api/v1/documents/facets": {
+        authors: [{ value: "Ufficio Acquisti", count: 3 }],
+        tags: [],
+      },
+      "POST /api/v1/chats/ch1/messages": () =>
+        sseResponse([["user_message", userMsg], ["done", makeMessage({ id: "a1", content: "ok" })]]),
+    });
+    renderApp(<ChatPage />, { route: "/chat/ch1", path: "/chat/:id" });
+    await userEvent.click(await screen.findByRole("button", { name: "Limita la ricerca" }));
+
+    const author = screen.getByLabelText("Autore");
+    await userEvent.type(author, "acqui");
+    expect(await screen.findByText("Ufficio Acquisti (3)")).toBeInTheDocument();
+    await userEvent.clear(author);
+    await userEvent.type(author, "Mario Rossi");
+    expect(await screen.findByText("Cerca «Mario Rossi»")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText(/documenti di Mario Rossi/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/Fai una domanda/), "Domanda{Enter}");
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ authors: ["Mario Rossi"] });
+  });
+
   it("azzera filtri: la domanda torna a cercare in tutti i documenti", async () => {
     const { calls } = mockApi({
       ...base,

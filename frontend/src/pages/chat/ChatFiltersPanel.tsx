@@ -1,5 +1,7 @@
+import { AutoComplete } from "primereact/autocomplete";
 import { Calendar } from "primereact/calendar";
 import { MultiSelect } from "primereact/multiselect";
+import { useRef, useState } from "react";
 
 import type {
   Category,
@@ -76,18 +78,84 @@ export function describeFilters(f: ChatFilters): string[] {
   return parts.filter((p): p is string => !!p);
 }
 
-/** Opzioni con il numero di documenti; un valore già scelto resta tra le opzioni anche se
- * nel frattempo non compare più nei documenti disponibili. */
-function facetOptions(facets: FacetValue[] | undefined, selected: string[]) {
-  const options = (facets ?? []).map((f) => ({
-    label: t("chat.facetOption", { value: f.value, n: f.count }),
-    value: f.value,
-  }));
-  const known = new Set(options.map((o) => o.value.toLowerCase()));
-  for (const value of selected) {
-    if (!known.has(value.toLowerCase())) options.push({ label: value, value });
-  }
-  return options;
+interface FacetOption {
+  value: string;
+  label: string;
+}
+
+/** Valori proposti mentre si scrive: quelli dei documenti che contengono il testo, più il testo
+ * stesso se non corrisponde esattamente a nessuno, così si può cercare anche un valore nuovo. */
+function suggest(facets: FacetValue[] | undefined, query: string, selected: string[]): FacetOption[] {
+  const q = query.trim().toLowerCase();
+  const taken = new Set(selected.map((v) => v.toLowerCase()));
+  const matches = (facets ?? [])
+    .filter((f) => !taken.has(f.value.toLowerCase()) && f.value.toLowerCase().includes(q))
+    .map((f) => ({ value: f.value, label: t("chat.facetOption", { value: f.value, n: f.count }) }));
+  const exact = matches.some((m) => m.value.toLowerCase() === q) || taken.has(q);
+  return q && !exact
+    ? [{ value: query.trim(), label: t("chat.facetUse", { value: query.trim() }) }, ...matches]
+    : matches;
+}
+
+/** Autori o tag: si sceglie tra quelli dei documenti disponibili o si scrive un valore e Invio. */
+function FacetPicker({
+  id,
+  value,
+  facets,
+  placeholder,
+  maxLength,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: string[];
+  facets: FacetValue[] | undefined;
+  placeholder: string;
+  maxLength: number;
+  disabled: boolean;
+  onChange: (value: string[]) => void;
+}) {
+  const [suggestions, setSuggestions] = useState<FacetOption[]>([]);
+  const ref = useRef<AutoComplete>(null);
+
+  const update = (values: string[]) => {
+    const seen = new Set<string>();
+    onChange(values.filter((v) => !seen.has(v.toLowerCase()) && !!seen.add(v.toLowerCase())));
+  };
+
+  /** Il testo rimasto nel campo (nessun suggerimento scelto) diventa un valore: Invio lo aggiunge
+   * (uscendo dal campo no: un clic su un suggerimento passa da lì). Se coincide con un valore noto si usa la sua grafia. */
+  const commitTyped = () => {
+    // getInput() è tipato male in PrimeReact 10: restituisce l'elemento <input>
+    const input = ref.current?.getInput() as unknown as HTMLInputElement | undefined;
+    const typed = input?.value.trim();
+    if (!input || !typed) return;
+    const known = facets?.find((f) => f.value.toLowerCase() === typed.toLowerCase());
+    update([...value, known?.value ?? typed]);
+    input.value = "";
+    ref.current?.hide();
+  };
+
+  return (
+    <AutoComplete
+      ref={ref}
+      inputId={id}
+      multiple
+      value={value.map((v) => ({ value: v, label: v }))}
+      suggestions={suggestions}
+      field="label"
+      dropdown
+      autoHighlight
+      delay={150}
+      maxLength={maxLength}
+      placeholder={value.length ? undefined : placeholder}
+      disabled={disabled}
+      completeMethod={(e) => setSuggestions(suggest(facets, e.query, value))}
+      onChange={(e) => update(((e.value as FacetOption[] | null) ?? []).map((o) => o.value))}
+      // keyup: se Invio ha già scelto un suggerimento, il campo è vuoto e non si aggiunge altro
+      onKeyUp={(e) => e.key === "Enter" && commitTyped()}
+    />
+  );
 }
 
 interface Props {
@@ -98,7 +166,6 @@ interface Props {
   categories: Category[] | undefined;
   categoriesLoading: boolean;
   facets: DocumentFacets | undefined;
-  facetsLoading: boolean;
   disabled: boolean;
 }
 
@@ -110,7 +177,6 @@ export function ChatFiltersPanel({
   categories,
   categoriesLoading,
   facets,
-  facetsLoading,
   disabled,
 }: Props) {
   const set = <K extends keyof ChatFilters>(key: K, v: ChatFilters[K]) =>
@@ -154,30 +220,26 @@ export function ChatFiltersPanel({
       </div>
       <div className="field">
         <label htmlFor="filter-authors">{t("chat.filterAuthors")}</label>
-        <MultiSelect
-          inputId="filter-authors"
+        <FacetPicker
+          id="filter-authors"
           value={value.authors}
-          options={facetOptions(facets?.authors, value.authors)}
-          display="chip"
-          filter
-          loading={facetsLoading}
+          facets={facets?.authors}
           placeholder={t("chat.authorsPlaceholder")}
+          maxLength={255}
           disabled={disabled}
-          onChange={(e) => set("authors", e.value as string[])}
+          onChange={(v) => set("authors", v)}
         />
       </div>
       <div className="field">
         <label htmlFor="filter-tags">{t("chat.filterTags")}</label>
-        <MultiSelect
-          inputId="filter-tags"
+        <FacetPicker
+          id="filter-tags"
           value={value.tags}
-          options={facetOptions(facets?.tags, value.tags)}
-          display="chip"
-          filter
-          loading={facetsLoading}
+          facets={facets?.tags}
           placeholder={t("chat.tagsPlaceholder")}
+          maxLength={50}
           disabled={disabled}
-          onChange={(e) => set("tags", e.value as string[])}
+          onChange={(v) => set("tags", v)}
         />
       </div>
       <div className="field">

@@ -508,7 +508,6 @@ export function ChatPage() {
             categories={categories.data}
             categoriesLoading={categories.loading}
             facets={facets.data}
-            facetsLoading={facets.loading}
             disabled={streaming}
           />
         )}
