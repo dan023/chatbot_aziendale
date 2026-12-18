@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -175,13 +175,15 @@ describe("ChatPage (FR-AI-*, FR-UI-003)", () => {
     renderApp(<ChatPage />, { route: "/chat/ch1", path: "/chat/:id" });
     await userEvent.click(await screen.findByRole("button", { name: "Limita la ricerca" }));
 
-    const author = screen.getByLabelText("Autore");
-    await userEvent.type(author, "acqui");
+    // il campo si apre come gli altri; nella ricerca del menu si scrive
+    await userEvent.click(screen.getByLabelText("Autore").closest(".p-multiselect")!);
+    // in jsdom il menu resta nascosto (animazione di apertura): si usa la casella direttamente
+    const search = await screen.findByPlaceholderText(/Cerca o scrivi/);
+    fireEvent.change(search, { target: { value: "acqui" } });
     expect(await screen.findByText("Ufficio Acquisti (3)")).toBeInTheDocument();
-    await userEvent.clear(author);
-    await userEvent.type(author, "Mario Rossi");
+    fireEvent.change(search, { target: { value: "Mario Rossi" } });
     expect(await screen.findByText("Cerca «Mario Rossi»")).toBeInTheDocument();
-    await userEvent.keyboard("{Enter}");
+    fireEvent.keyDown(search, { key: "Enter", code: "Enter" });
     expect(await screen.findByText(/documenti di Mario Rossi/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText(/Fai una domanda/), "Domanda{Enter}");

@@ -488,7 +488,13 @@ export function ChatPage() {
             )}
             <Button
               icon="pi pi-sliders-h"
-              label={activeFilters ? t("chat.filtersActive", { n: activeFilters }) : t("chat.filters")}
+              label={
+                activeFilters === 1
+                  ? t("chat.filterActive")
+                  : activeFilters
+                    ? t("chat.filtersActive", { n: activeFilters })
+                    : t("chat.filters")
+              }
               text={!activeFilters}
               severity={activeFilters ? "secondary" : undefined}
               size="small"

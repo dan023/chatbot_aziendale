@@ -1,7 +1,9 @@
-import { AutoComplete } from "primereact/autocomplete";
 import { Calendar } from "primereact/calendar";
+import { InputText } from "primereact/inputtext";
 import { MultiSelect } from "primereact/multiselect";
-import { useRef, useState } from "react";
+import type { MultiSelectTemplateOptions } from "primereact/multiselect";
+import { useState } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 
 import type {
   Category,
@@ -83,26 +85,35 @@ interface FacetOption {
   label: string;
 }
 
-/** Valori proposti mentre si scrive: quelli dei documenti che contengono il testo, più il testo
- * stesso se non corrisponde esattamente a nessuno, così si può cercare anche un valore nuovo. */
-function suggest(facets: FacetValue[] | undefined, query: string, selected: string[]): FacetOption[] {
-  const q = query.trim().toLowerCase();
-  const taken = new Set(selected.map((v) => v.toLowerCase()));
-  const matches = (facets ?? [])
-    .filter((f) => !taken.has(f.value.toLowerCase()) && f.value.toLowerCase().includes(q))
-    .map((f) => ({ value: f.value, label: t("chat.facetOption", { value: f.value, n: f.count }) }));
-  const exact = matches.some((m) => m.value.toLowerCase() === q) || taken.has(q);
-  return q && !exact
-    ? [{ value: query.trim(), label: t("chat.facetUse", { value: query.trim() }) }, ...matches]
-    : matches;
+/** Valori dei documenti disponibili con il loro numero, più quelli già scelti (anche se scritti
+ * a mano) e, se si sta scrivendo un valore che non c'è, "Cerca «testo»" in cima. */
+function facetOptions(facets: FacetValue[] | undefined, selected: string[], query: string) {
+  const chosen = new Set(selected);
+  // il numero di documenti solo nell'elenco: nella chip di un valore scelto basta il nome
+  const options: FacetOption[] = (facets ?? []).map((f) => ({
+    value: f.value,
+    label: chosen.has(f.value) ? f.value : t("chat.facetOption", { value: f.value, n: f.count }),
+  }));
+  const known = new Set(options.map((o) => o.value.toLowerCase()));
+  for (const value of selected) {
+    if (!known.has(value.toLowerCase())) options.push({ value, label: value });
+    known.add(value.toLowerCase());
+  }
+  const typed = query.trim();
+  if (typed && !known.has(typed.toLowerCase())) {
+    options.unshift({ value: typed, label: t("chat.facetUse", { value: typed }) });
+  }
+  return options;
 }
 
-/** Autori o tag: si sceglie tra quelli dei documenti disponibili o si scrive un valore e Invio. */
+/** Autori o tag: stesso campo degli altri filtri; nella ricerca del menu si può scrivere un
+ * valore che non compare nei documenti e aggiungerlo con Invio. */
 function FacetPicker({
   id,
   value,
   facets,
   placeholder,
+  selectedLabel,
   maxLength,
   disabled,
   onChange,
@@ -111,49 +122,71 @@ function FacetPicker({
   value: string[];
   facets: FacetValue[] | undefined;
   placeholder: string;
+  /** Con più di un valore scelto, es. "{0} autori" */
+  selectedLabel: string;
   maxLength: number;
   disabled: boolean;
   onChange: (value: string[]) => void;
 }) {
-  const [suggestions, setSuggestions] = useState<FacetOption[]>([]);
-  const ref = useRef<AutoComplete>(null);
+  const [query, setQuery] = useState("");
 
   const update = (values: string[]) => {
     const seen = new Set<string>();
     onChange(values.filter((v) => !seen.has(v.toLowerCase()) && !!seen.add(v.toLowerCase())));
   };
 
-  /** Il testo rimasto nel campo (nessun suggerimento scelto) diventa un valore: Invio lo aggiunge
-   * (uscendo dal campo no: un clic su un suggerimento passa da lì). Se coincide con un valore noto si usa la sua grafia. */
-  const commitTyped = () => {
-    // getInput() è tipato male in PrimeReact 10: restituisce l'elemento <input>
-    const input = ref.current?.getInput() as unknown as HTMLInputElement | undefined;
-    const typed = input?.value.trim();
-    if (!input || !typed) return;
-    const known = facets?.find((f) => f.value.toLowerCase() === typed.toLowerCase());
-    update([...value, known?.value ?? typed]);
-    input.value = "";
-    ref.current?.hide();
-  };
-
   return (
-    <AutoComplete
-      ref={ref}
+    <MultiSelect
       inputId={id}
-      multiple
-      value={value.map((v) => ({ value: v, label: v }))}
-      suggestions={suggestions}
-      field="label"
-      dropdown
-      autoHighlight
-      delay={150}
-      maxLength={maxLength}
-      placeholder={value.length ? undefined : placeholder}
+      value={value}
+      options={facetOptions(facets, value, query)}
+      display="chip"
+      maxSelectedLabels={1}
+      selectedItemsLabel={selectedLabel}
+      filter
+      showSelectAll={false}
+      filterPlaceholder={t("chat.facetSearch")}
+      filterTemplate={(template: MultiSelectTemplateOptions) => {
+        // I tipi di PrimeReact 10 non dichiarano tutto quello che il modello riceve davvero
+        const options = template as MultiSelectTemplateOptions & {
+          onFilter: (e: ChangeEvent<HTMLInputElement>) => void;
+          filterInputKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+        };
+        return (
+          <div className={options.className}>
+            <InputText
+              value={query}
+              maxLength={maxLength}
+              placeholder={t("chat.facetSearch")}
+              aria-label={t("chat.facetSearch")}
+              className="p-multiselect-filter"
+              autoFocus
+              onChange={(e) => {
+                setQuery(e.target.value);
+                options.onFilter(e);
+              }}
+              onKeyDown={(e) => {
+                const typed = query.trim();
+                if (e.key === "Enter" && typed) {
+                  // un valore noto si scrive come nei documenti
+                  const known = facets?.find((f) => f.value.toLowerCase() === typed.toLowerCase());
+                  e.preventDefault();
+                  update([...value, known?.value ?? typed]);
+                  setQuery("");
+                  options.filterOptions?.reset?.();
+                } else {
+                  options.filterInputKeyDown(e);
+                }
+              }}
+            />
+          </div>
+        );
+      }}
+      resetFilterOnHide
+      onHide={() => setQuery("")}
+      placeholder={placeholder}
       disabled={disabled}
-      completeMethod={(e) => setSuggestions(suggest(facets, e.query, value))}
-      onChange={(e) => update(((e.value as FacetOption[] | null) ?? []).map((o) => o.value))}
-      // keyup: se Invio ha già scelto un suggerimento, il campo è vuoto e non si aggiunge altro
-      onKeyUp={(e) => e.key === "Enter" && commitTyped()}
+      onChange={(e) => update(e.value as string[])}
     />
   );
 }
@@ -198,6 +231,8 @@ export function ChatFiltersPanel({
           filter
           loading={documentsLoading}
           placeholder={t("chat.documentsPlaceholder")}
+          maxSelectedLabels={1}
+          selectedItemsLabel={t("chat.selectedDocuments")}
           disabled={disabled}
           onChange={(e) => set("document_ids", e.value as string[])}
         />
@@ -214,6 +249,8 @@ export function ChatFiltersPanel({
           filter
           loading={categoriesLoading}
           placeholder={t("chat.categoriesPlaceholder")}
+          maxSelectedLabels={1}
+          selectedItemsLabel={t("chat.selectedCategories")}
           disabled={disabled}
           onChange={(e) => set("category_ids", e.value as string[])}
         />
@@ -225,6 +262,7 @@ export function ChatFiltersPanel({
           value={value.authors}
           facets={facets?.authors}
           placeholder={t("chat.authorsPlaceholder")}
+          selectedLabel={t("chat.selectedAuthors")}
           maxLength={255}
           disabled={disabled}
           onChange={(v) => set("authors", v)}
@@ -237,6 +275,7 @@ export function ChatFiltersPanel({
           value={value.tags}
           facets={facets?.tags}
           placeholder={t("chat.tagsPlaceholder")}
+          selectedLabel={t("chat.selectedTags")}
           maxLength={50}
           disabled={disabled}
           onChange={(v) => set("tags", v)}
@@ -250,6 +289,8 @@ export function ChatFiltersPanel({
           options={FILE_TYPES.map((v) => ({ label: v.toUpperCase(), value: v }))}
           display="chip"
           placeholder={t("chat.fileTypesPlaceholder")}
+          maxSelectedLabels={2}
+          selectedItemsLabel={t("chat.selectedFileTypes")}
           disabled={disabled}
           onChange={(e) => set("file_types", e.value as FileType[])}
         />

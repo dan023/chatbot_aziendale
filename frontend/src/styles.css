@@ -1281,42 +1281,9 @@ a {
 }
 
 .chat-filters .p-multiselect,
-.chat-filters .p-calendar,
-.chat-filters .p-autocomplete {
+.chat-filters .p-calendar {
   width: 100%;
   min-width: 0;
-}
-
-/* Autore e tag: chip e testo libero nello stesso campo, alto come gli altri */
-.p-autocomplete-multiple .p-autocomplete-multiple-container {
-  flex: 1;
-  min-width: 0;
-  min-height: 36px;
-  padding: 6px;
-  gap: 4px;
-  border-color: var(--control);
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
-}
-
-.p-autocomplete-multiple .p-autocomplete-multiple-container .p-autocomplete-input-token input {
-  font-size: 14px;
-  line-height: 20px;
-  padding: 0 5px;
-}
-
-.p-autocomplete-multiple .p-autocomplete-token {
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: var(--raised);
-  color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.p-autocomplete .p-autocomplete-dropdown {
-  background: var(--raised);
-  border-color: var(--control);
-  color: var(--text);
 }
 
 .chat-header-actions {
