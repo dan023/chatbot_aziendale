@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from chatbot_aziendale.models import AuditLog
 from tests.integration.conftest import CreateUser, Login
+from tests.integration.test_documents import upload
 
 pytestmark = pytest.mark.integration
 
@@ -112,6 +113,18 @@ async def test_list_search_and_paginate(api: httpx.AsyncClient, auth: dict[str, 
     second = (await api.get(URL, params={"limit": 2, "offset": 2}, headers=auth)).json()
     assert [c["name"] for c in second["items"]] == ["Fatture", "Verbali"]
     assert second["total"] == 4
+
+
+async def test_list_counts_documents_per_category(api: httpx.AsyncClient, auth: dict[str, str]):
+    """FR-CAT-004: l'elenco dice quanti documenti contiene ogni categoria, così la conferma
+    di eliminazione può dire che restano."""
+    used, empty = await _create(api, auth, "Listini"), await _create(api, auth, "Verbali")
+    for name in ("a.txt", "b.txt"):
+        await upload(api, auth, name, name.encode() * 20, category_ids=[used["id"]])
+
+    page = (await api.get(URL, headers=auth)).json()
+    assert {c["name"]: c["document_count"] for c in page["items"]} == {"Listini": 2, "Verbali": 0}
+    assert empty["id"] in {c["id"] for c in page["items"]}
 
 
 async def test_search_treats_wildcards_literally(api: httpx.AsyncClient, auth: dict[str, str]):

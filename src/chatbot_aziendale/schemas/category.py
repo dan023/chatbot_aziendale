@@ -34,5 +34,11 @@ class CategoryOut(BaseModel):
     updated_at: datetime
 
 
+class CategoryListItem(CategoryOut):
+    """Voce dell'elenco: con il numero di documenti, in qualunque stato (FR-CAT-004)."""
+
+    document_count: int
+
+
 class CategoryFilters(BaseModel):
     q: Annotated[str | None, Field(max_length=100, description="Cerca nel nome")] = None
