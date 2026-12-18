@@ -567,11 +567,13 @@ a {
 
 .content {
   min-width: 0;
-  padding: 32px 32px 48px 8px;
+  padding: 32px 24px 48px;
 }
 
+/* Le pagine hanno una larghezza massima e stanno al centro dello spazio a destra del menu */
 .content > section {
   max-width: 1200px;
+  margin-inline: auto;
 }
 
 .center-screen {
