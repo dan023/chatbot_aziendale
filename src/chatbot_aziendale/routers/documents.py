@@ -18,6 +18,7 @@ from chatbot_aziendale.dependencies import (
 from chatbot_aziendale.models.user import Role
 from chatbot_aziendale.schemas.common import Page
 from chatbot_aziendale.schemas.document import (
+    DocumentFacets,
     DocumentFilters,
     DocumentMetadataIn,
     DocumentMetadataUpdate,
@@ -101,6 +102,13 @@ async def summarize_documents(
     return await service.summarize_documents(
         session, filters, recent_days=filters.recent_days or service.RECENT_DAYS
     )
+
+
+@router.get("/facets")
+async def list_facets(session: SessionDep, _: CurrentUserDep) -> DocumentFacets:
+    """Autori e tag presenti nei documenti disponibili, con quanti documenti ciascuno:
+    i valori tra cui scegliere nei filtri della chat."""
+    return await service.list_facets(session)
 
 
 @router.get("/{document_id}")

@@ -10,9 +10,10 @@ che contengono più termini e più vicini tra loro.
 import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import bindparam, text
+from sqlalchemy import String, bindparam, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from chatbot_aziendale.models.chunk import FTS_CONFIG
@@ -144,6 +145,53 @@ _BY_CATEGORIES = """AND EXISTS (
     SELECT 1 FROM document_categories dc
     WHERE dc.document_id = d.id AND dc.category_id IN :category_ids
 )"""
+# L'autore è testo libero: si confronta senza distinguere maiuscole e spazi ai bordi
+_BY_AUTHORS = "AND lower(btrim(d.document_author)) IN :authors"
+_BY_TAGS = "AND d.tags && :tags"  # almeno uno dei tag scelti
+_BY_FILE_TYPES = "AND d.file_type IN :file_types"
+# Un documento senza data non rientra in nessun intervallo
+_DATE_FROM = "AND d.document_date >= :date_from"
+_DATE_TO = "AND d.document_date <= :date_to"
+
+
+@dataclass(frozen=True)
+class SearchFilters:
+    """Limiti alla ricerca scelti nella chat (FR-AI-003). Tra filtri diversi vale l'AND,
+    tra i valori dello stesso filtro l'OR; un filtro vuoto non limita nulla."""
+
+    document_ids: Sequence[uuid.UUID] = ()
+    category_ids: Sequence[uuid.UUID] = ()
+    authors: Sequence[str] = ()
+    tags: Sequence[str] = ()
+    file_types: Sequence[str] = ()
+    date_from: date | None = None
+    date_to: date | None = None
+
+    def sql(self) -> tuple[list[str], dict[str, object], list[str]]:
+        """Condizioni SQL, parametri e nomi dei parametri da espandere in `IN (...)`."""
+        clauses: list[str] = []
+        params: dict[str, object] = {}
+        expanding: list[str] = []
+        for name, clause, values in (
+            ("document_ids", _BY_DOCUMENTS, list(self.document_ids)),
+            ("category_ids", _BY_CATEGORIES, list(self.category_ids)),
+            ("authors", _BY_AUTHORS, [a.strip().lower() for a in self.authors]),
+            ("file_types", _BY_FILE_TYPES, [str(t) for t in self.file_types]),
+        ):
+            if values:
+                clauses.append(clause)
+                params[name] = values
+                expanding.append(name)
+        if self.tags:
+            clauses.append(_BY_TAGS)
+            params["tags"] = [t.strip() for t in self.tags]
+        if self.date_from:
+            clauses.append(_DATE_FROM)
+            params["date_from"] = self.date_from
+        if self.date_to:
+            clauses.append(_DATE_TO)
+            params["date_to"] = self.date_to
+        return clauses, params, expanding
 
 
 async def search_chunks(
@@ -153,25 +201,23 @@ async def search_chunks(
     limit: int,
     document_ids: Sequence[uuid.UUID] | None = None,
     category_ids: Sequence[uuid.UUID] | None = None,
+    filters: SearchFilters | None = None,
     min_score: float = 0.0,
 ) -> list[SearchHit]:
-    """Senza filtri cerca in tutti i documenti disponibili. Con entrambi i filtri,
-    un frammento deve rispettarli entrambi."""
-    filters: list[str] = []
-    params: dict[str, object] = {"query": query, "limit": limit}
-    expanding: list[str] = []
-    if document_ids:
-        filters.append(_BY_DOCUMENTS)
-        params["document_ids"] = list(document_ids)
-        expanding.append("document_ids")
-    if category_ids:
-        filters.append(_BY_CATEGORIES)
-        params["category_ids"] = list(category_ids)
-        expanding.append("category_ids")
+    """Senza filtri cerca in tutti i documenti disponibili; con più filtri, un frammento
+    deve rispettarli tutti. `document_ids` e `category_ids` sono una scorciatoia per
+    `SearchFilters` con i soli documenti o categorie."""
+    if filters is None:
+        filters = SearchFilters(document_ids=document_ids or (), category_ids=category_ids or ())
+    clauses, extra, expanding = filters.sql()
+    params: dict[str, object] = {"query": query, "limit": limit, **extra}
 
-    stmt = text(_QUERY.format(filters="\n  ".join(filters)))
-    if expanding:
-        stmt = stmt.bindparams(*(bindparam(name, expanding=True) for name in expanding))
+    stmt = text(_QUERY.format(filters="\n  ".join(clauses)))
+    binds = [bindparam(name, expanding=True) for name in expanding]
+    if "tags" in params:
+        binds.append(bindparam("tags", type_=ARRAY(String())))
+    if binds:
+        stmt = stmt.bindparams(*binds)
     rows = (await session.execute(stmt, params)).all()
     return await _expand_notes(session, [SearchHit(*row) for row in rows if row.score >= min_score])
 
