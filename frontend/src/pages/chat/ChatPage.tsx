@@ -103,7 +103,7 @@ function ChatStart({
       </div>
       {documents && documents.length === 0 ? (
         <div>
-          <p>{t("chat.startEmpty")}</p>
+          <p>{t(canUpload ? "chat.startEmpty" : "chat.startEmptyReader")}</p>
           {canUpload && (
             <Link to="/upload" tabIndex={-1}>
               <Button label={t("chat.startUpload")} icon="pi pi-upload" />

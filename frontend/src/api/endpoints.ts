@@ -26,6 +26,7 @@ import type {
   Source,
   TokenResponse,
   User,
+  Role,
 } from "./types";
 import { t } from "../i18n";
 
@@ -38,6 +39,26 @@ export interface Paging {
 export const login = (username: string, password: string) =>
   request<TokenResponse>("/auth/login", { method: "POST", body: { username, password } });
 export const me = () => request<User>("/auth/me");
+
+// --- Utenti (solo admin, FR-AUTH-004, FR-AUTH-010) ---
+export interface UserInput {
+  username: string;
+  password: string;
+  role: Role;
+}
+export interface UserChanges {
+  role?: Role;
+  is_active?: boolean;
+  password?: string;
+}
+export const listUsers = (paging: Paging = { limit: 100 }) =>
+  request<Page<User>>("/users", { query: { ...paging } });
+export const createUser = (body: UserInput) =>
+  request<User>("/users", { method: "POST", body });
+export const updateUser = (id: string, body: UserChanges) =>
+  request<User>(`/users/${id}`, { method: "PATCH", body });
+export const impersonateUser = (id: string) =>
+  request<TokenResponse>(`/users/${id}/impersonate`, { method: "POST" });
 export const health = () => request<Health>("/health");
 
 // --- categorie --------------------------------------------------------------

@@ -19,6 +19,7 @@ const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, n
 const DocumentsPage = page(() => import("./pages/DocumentsPage"), "DocumentsPage");
 const DocumentDetailPage = page(() => import("./pages/DocumentDetailPage"), "DocumentDetailPage");
 const UploadPage = page(() => import("./pages/UploadPage"), "UploadPage");
+const UsersPage = page(() => import("./pages/UsersPage"), "UsersPage");
 const CategoriesPage = page(() => import("./pages/CategoriesPage"), "CategoriesPage");
 const ChatPage = page(() => import("./pages/chat/ChatPage"), "ChatPage");
 
@@ -63,6 +64,7 @@ export function AppRoutes() {
         <Route path="documents/:id" element={<DocumentDetailRoute />} />
         <Route path="upload" element={<EditorOnly><UploadPage /></EditorOnly>} />
         <Route path="categories" element={<CategoriesPage />} />
+        <Route path="users" element={<AdminOnly><UsersPage /></AdminOnly>} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="chat/:id" element={<ChatPage />} />
         <Route path="*" element={<NotFound />} />
@@ -88,4 +90,10 @@ export function App() {
 function EditorOnly({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   return canEditContent(user) ? children : <Navigate to="/documents" replace />;
+}
+
+/** Gestione utenti: solo amministratori. */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return user?.role === "admin" ? children : <Navigate to="/chat" replace />;
 }

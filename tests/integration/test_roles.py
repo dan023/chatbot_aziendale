@@ -150,3 +150,54 @@ async def _run_cli(argv: list[str]) -> int:
     import anyio
 
     return await anyio.to_thread.run_sync(cli_main, argv)
+
+
+# --- Accesso con l'account di un altro utente (FR-AUTH-004, FR-AUTH-005) ---
+
+
+async def _user_id(api: httpx.AsyncClient, admin: Headers, username: str) -> str:
+    users = (await api.get("/api/v1/users", headers=admin)).json()["items"]
+    return next(u["id"] for u in users if u["username"] == username)
+
+
+async def test_admin_can_use_another_account(
+    api: httpx.AsyncClient, lettore: Headers, admin_headers: Headers, db_session: AsyncSession
+):
+    uid = await _user_id(api, admin_headers, "lettore")
+    resp = await api.post(f"/api/v1/users/{uid}/impersonate", headers=admin_headers)
+    assert resp.status_code == 200
+    as_reader = {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+    me = (await api.get("/api/v1/auth/me", headers=as_reader)).json()
+    assert me["username"] == "lettore" and me["role"] == "user"
+    # con i permessi dell'utente, non dell'admin
+    assert (await api.post(CATS, json={"name": "X"}, headers=as_reader)).status_code == 403
+    # il token dell'admin resta valido per tornare indietro
+    assert (await api.get("/api/v1/users", headers=admin_headers)).status_code == 200
+
+    from chatbot_aziendale.models import AuditLog
+
+    actions = (await db_session.scalars(select(AuditLog.action))).all()
+    assert "user.impersonate" in actions
+
+
+async def test_impersonation_limits(
+    api: httpx.AsyncClient,
+    lettore: Headers,
+    editor: Headers,
+    admin_headers: Headers,
+    create_user: CreateUser,
+):
+    reader_id = await _user_id(api, admin_headers, "lettore")
+    # solo un admin
+    resp = await api.post(f"/api/v1/users/{reader_id}/impersonate", headers=editor)
+    assert resp.status_code == 403
+    # mai verso un altro admin
+    await create_user("admin2", role=Role.ADMIN)
+    admin2 = await _user_id(api, admin_headers, "admin2")
+    resp = await api.post(f"/api/v1/users/{admin2}/impersonate", headers=admin_headers)
+    assert resp.status_code == 403
+    # né verso un account disattivato
+    await api.patch(f"/api/v1/users/{reader_id}", json={"is_active": False}, headers=admin_headers)
+    resp = await api.post(f"/api/v1/users/{reader_id}/impersonate", headers=admin_headers)
+    assert resp.status_code == 409

@@ -80,7 +80,7 @@ ecosystem.config.cjs # pm2
 - Le risorse condivise (`db`, `llm`, `storage`) si creano nel lifespan di `create_app()` su `app.state` e si usano tramite le dipendenze `SessionDep`, `LLMDep`, `StorageDep`.
 - Ogni nuovo modello va importato in `models/__init__.py`, altrimenti Alembic non lo vede.
 - Endpoint protetti: `CurrentUserDep` (utente autenticato e attivo), `EditorDep` (editor o admin) o `AdminDep`. Solo `/health` e `/auth/login` sono pubblici.
-- Ruoli (FR-AUTH-004): `user` sola lettura (documenti, download, chat); `editor` carica e gestisce (metadati, eliminazione, reindex, note) solo i propri documenti; `admin` tutto, comprese categorie e utenti. Regole in `services/permissions.py` (`ensure_can_manage_document`), copia per la UI in `frontend/src/auth/permissions.ts`. Cambio ruolo: `PATCH /users/{id}` o `cli set-role`. Nei test di integrazione `create_user` crea un editor per default; `admin_headers` è un amministratore.
+- Ruoli (FR-AUTH-004): `user` sola lettura (documenti, download, chat); `editor` carica e gestisce (metadati, eliminazione, reindex, note) solo i propri documenti; `admin` tutto, comprese categorie e utenti. Regole in `services/permissions.py` (`ensure_can_manage_document`), copia per la UI in `frontend/src/auth/permissions.ts`. Cambio ruolo: `PATCH /users/{id}`, pagina Utenti o `cli set-role`. Un admin può usare l'account di un utente o editor (`POST /users/{id}/impersonate`, mai verso admin o account disattivati, audit `user.impersonate`, claim `imp` nel token); il frontend conserva il token dell'admin in `sessionStorage` (`chatbot.admin`) per tornare indietro e mostra `ImpersonationBar`. Nei test di integrazione `create_user` crea un editor per default; `admin_headers` è un amministratore.
 - Operazioni sensibili (login, upload, modifica, eliminazione, gestione utenti) → `services.audit.record(...)` prima del commit (FR-AUTH-005).
 - Argon2 e altro lavoro CPU-bound vanno eseguiti con `anyio.to_thread.run_sync`, mai direttamente nell'event loop.
 - Le password nei modelli Pydantic sono `SecretStr`; gli errori 422 non riportano mai l'input.
@@ -121,7 +121,7 @@ ecosystem.config.cjs # pm2
 ### Convenzioni frontend
 
 - Componenti PrimeReact (DataTable, FileUpload, Dialog, ConfirmDialog, Toast...), layout responsive desktop/tablet.
-- Pagine: chat (pagina iniziale), categorie, documenti, upload, dettaglio/metadati, login (FR-UI-002).
+- Pagine: chat (pagina iniziale), categorie, documenti, upload, dettaglio/metadati, login (FR-UI-002), utenti (solo admin).
 - Ogni tabella e form gestisce stati di caricamento, vuoto, errore e validazione; le azioni distruttive chiedono conferma.
 - Testi in un file di traduzioni (italiano come lingua iniziale), niente stringhe hardcoded sparse.
 - Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI (regola ESLint `no-restricted-syntax`): le risposte sono testo, i riferimenti `[n]` diventano pulsanti tramite `splitCitations`.

@@ -9,7 +9,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from chatbot_aziendale.config import Settings
-from chatbot_aziendale.core.errors import ConflictError, NotFoundError, UnauthorizedError
+from chatbot_aziendale.core.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
 from chatbot_aziendale.core.security import (
     InvalidTokenError,
     create_access_token,
@@ -81,6 +86,38 @@ async def user_from_token(session: AsyncSession, settings: Settings, token: str)
     if user is None or not user.is_active or user.token_version != claims.token_version:
         raise UnauthorizedError("Token non valido o scaduto", code="invalid_token")
     return user
+
+
+async def impersonate(
+    session: AsyncSession, settings: Settings, user_id: uuid.UUID, *, actor: User
+) -> TokenResponse:
+    """Un amministratore entra con l'account di un altro utente per vedere l'app con i suoi
+    permessi (FR-AUTH-004). Mai verso un altro admin o un account disattivato; registrato
+    nell'audit (FR-AUTH-005)."""
+    user = await get_user(session, user_id)
+    if user.id == actor.id:
+        raise ConflictError("Stai già usando questo account", code="same_user")
+    if user.role is Role.ADMIN:
+        raise ForbiddenError("Non si può entrare con l'account di un altro amministratore")
+    if not user.is_active:
+        raise ConflictError("L'account è disattivato", code="user_inactive")
+    audit.record(
+        session,
+        "user.impersonate",
+        actor_id=actor.id,
+        target_type="user",
+        target_id=user.id,
+        details={"role": user.role.value},
+    )
+    await session.commit()
+    token, expires_at = create_access_token(
+        settings,
+        user_id=user.id,
+        role=user.role.value,
+        token_version=user.token_version,
+        impersonator_id=actor.id,
+    )
+    return TokenResponse(access_token=token, expires_at=expires_at)
 
 
 def refresh(settings: Settings, user: User) -> TokenResponse:

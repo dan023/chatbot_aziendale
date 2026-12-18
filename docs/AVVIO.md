@@ -133,6 +133,8 @@ uv run python -m chatbot_aziendale.cli set-role --username mario --role editor
 
 Dopo il cambio l'utente deve rifare il login.
 
+In alternativa, un amministratore gestisce tutto dalla pagina **Utenti** dell'interfaccia: crea utenti, cambia ruolo, reimposta password, disattiva account e può usare l'account di un utente o editor per vedere l'app con i suoi permessi ("Torna a …" in cima alla pagina per rientrare nel proprio).
+
 ---
 
 ## 7. Avviare API, worker e frontend

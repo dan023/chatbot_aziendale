@@ -197,6 +197,8 @@ Il testo delle note non finisce né nei log né nel registro di audit.
 | Vedere `error_detail` di un errore di indicizzazione | no | no | sì |
 | Gestire gli utenti, leggere `/metrics` | no | no | sì |
 
+**Usare l'account di un altro utente.** `POST /users/{id}/impersonate` (solo admin) restituisce un token per l'utente indicato, con i suoi permessi. Non vale verso un altro admin (403) né verso un account disattivato (409). Ogni accesso è registrato nell'audit (`user.impersonate`) e il token porta l'id dell'admin nel claim `imp`. Il token dell'admin resta valido: il frontend lo conserva per il ritorno.
+
 Le regole stanno in `services/permissions.py` (dipendenze `EditorDep` e `AdminDep` nei router); il frontend ne ha una copia in `src/auth/permissions.ts` solo per nascondere le azioni non consentite.
 
 **Protezioni.**

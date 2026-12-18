@@ -1,7 +1,7 @@
 import { Button } from "primereact/button";
 import { Sidebar } from "primereact/sidebar";
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import type { User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -15,11 +15,18 @@ const ROLE_LABELS = {
   admin: "app.roleAdmin",
 } as const satisfies Record<User["role"], MessageKey>;
 
-const LINKS: { to: string; label: MessageKey; icon: string; editorOnly?: boolean }[] = [
+const LINKS: {
+  to: string;
+  label: MessageKey;
+  icon: string;
+  editorOnly?: boolean;
+  adminOnly?: boolean;
+}[] = [
   { to: "/chat", label: "nav.chat", icon: "pi pi-comments" },
   { to: "/categories", label: "nav.categories", icon: "pi pi-tags" },
   { to: "/documents", label: "nav.documents", icon: "pi pi-file" },
   { to: "/upload", label: "nav.upload", icon: "pi pi-upload", editorOnly: true },
+  { to: "/users", label: "nav.users", icon: "pi pi-users", adminOnly: true },
 ];
 
 /** Nome della schermata per la barra del telefono: la voce di menu più specifica. */
@@ -44,7 +51,10 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
   return (
     <nav className="nav" aria-label={t("nav.menu")}>
-      {LINKS.filter((link) => !link.editorOnly || canEditContent(user)).map((link) => (
+      {LINKS.filter(
+        (link) =>
+          (!link.editorOnly || canEditContent(user)) && (!link.adminOnly || user?.role === "admin"),
+      ).map((link) => (
         <NavLink
           key={link.to}
           to={link.to}
@@ -87,6 +97,31 @@ function UserRow() {
   );
 }
 
+/** Un admin sta usando l'account di un altro utente: lo si vede sempre e si torna indietro. */
+function ImpersonationBar() {
+  const { user, impersonator, stopImpersonating } = useAuth();
+  const navigate = useNavigate();
+  if (!user || !impersonator) return null;
+  return (
+    <div className="impersonation-bar" role="status">
+      <i className="pi pi-user-edit" aria-hidden="true" />
+      <span>
+        {t("impersonation.banner", { user: user.username, role: t(ROLE_LABELS[user.role]) })}
+      </span>
+      <Button
+        label={t("impersonation.back", { admin: impersonator })}
+        icon="pi pi-arrow-left"
+        size="small"
+        severity="secondary"
+        onClick={async () => {
+          await stopImpersonating();
+          navigate("/users");
+        }}
+      />
+    </div>
+  );
+}
+
 export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
@@ -123,6 +158,7 @@ export function Layout() {
       </Sidebar>
 
       <main id="main" className="content">
+        <ImpersonationBar />
         <Outlet />
       </main>
     </div>
