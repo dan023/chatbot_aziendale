@@ -154,10 +154,31 @@ export interface ConversationDetail extends Conversation {
   messages: Message[];
 }
 
-export interface AskInput {
-  content: string;
+/** Filtri della chat (FR-AI-003): tipi diversi in AND, valori dello stesso tipo in OR. */
+export interface ChatFilters {
   document_ids: string[];
   category_ids: string[];
+  authors: string[];
+  tags: string[];
+  file_types: FileType[];
+  /** Data del documento, `YYYY-MM-DD` */
+  date_from: string | null;
+  date_to: string | null;
+}
+
+export interface AskInput extends ChatFilters {
+  content: string;
+}
+
+export interface FacetValue {
+  value: string;
+  count: number;
+}
+
+/** Autori e tag dei documenti disponibili, da proporre nei filtri della chat. */
+export interface DocumentFacets {
+  authors: FacetValue[];
+  tags: FacetValue[];
 }
 
 export interface Health {

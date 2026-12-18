@@ -29,6 +29,7 @@ from chatbot_aziendale.schemas.chat import (
 )
 from chatbot_aziendale.schemas.common import Page
 from chatbot_aziendale.services import chat as service
+from chatbot_aziendale.services.search import SearchFilters
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -130,8 +131,15 @@ async def ask(
         chat_id,
         user,
         question=body.content,
-        document_ids=body.document_ids,
-        category_ids=body.category_ids,
+        filters=SearchFilters(
+            document_ids=body.document_ids,
+            category_ids=body.category_ids,
+            authors=body.authors,
+            tags=body.tags,
+            file_types=body.file_types,
+            date_from=body.date_from,
+            date_to=body.date_to,
+        ),
     )
     events = service.run(session, llm, settings, prepared)
     if stream:

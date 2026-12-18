@@ -168,6 +168,83 @@ async def test_filter_by_category_limits_sources(
     assert {s["document_id"] for s in sources} == {docs["listino"]}
 
 
+async def _describe(api: httpx.AsyncClient, headers: Headers, doc_id: str, **metadata) -> None:
+    resp = await api.patch(f"/api/v1/documents/{doc_id}", json=metadata, headers=headers)
+    assert resp.status_code == 200, resp.text
+
+
+async def _sources(api: httpx.AsyncClient, headers: Headers, **filters) -> set[str]:
+    chat = await new_chat(api, headers)
+    resp = await ask(api, headers, chat, "penne", **filters)
+    assert resp.status_code == 200, resp.text
+    return {s["document_id"] for s in resp.json()["assistant_message"]["sources"] or []}
+
+
+async def test_filter_by_author_tag_format_and_date(
+    api: httpx.AsyncClient, mario: Headers, docs: dict[str, str], fake_llm: FakeLLMClient
+):
+    """FR-AI-003: autore (senza distinguere maiuscole), tag, formato e data del documento;
+    filtri diversi in AND, valori dello stesso filtro in OR."""
+    listino, ferie = docs["listino"], docs["ferie"]
+    await _describe(
+        api,
+        mario,
+        listino,
+        document_author="Ufficio Acquisti",
+        tags=["listino", "prezzi"],
+        document_date="2026-01-10",
+    )
+    await _describe(
+        api, mario, ferie, document_author="Risorse umane", tags=["hr"], document_date="2025-06-01"
+    )
+
+    assert await _sources(api, mario, authors=[" ufficio acquisti"]) == {listino}
+    assert await _sources(api, mario, authors=["Risorse umane", "Ufficio Acquisti"]) == {
+        listino,
+        ferie,
+    }
+    assert await _sources(api, mario, tags=["hr"]) == {ferie}
+    assert await _sources(api, mario, file_types=["txt"]) == {ferie}
+    assert await _sources(api, mario, date_from="2026-01-01") == {listino}
+    assert await _sources(api, mario, date_to="2025-12-31") == {ferie}
+
+    # Autore di un documento, tag dell'altro: nessuna fonte, il modello non viene chiamato
+    calls = len(fake_llm.calls)
+    chat = await new_chat(api, mario)
+    resp = await ask(api, mario, chat, "penne", authors=["Ufficio Acquisti"], tags=["hr"])
+    answer = resp.json()["assistant_message"]
+    assert answer["status"] == "no_sources"
+    assert len(fake_llm.calls) == calls
+    assert answer["filters"] == {"authors": ["Ufficio Acquisti"], "tags": ["hr"]}
+
+
+async def test_filter_dates_out_of_order_rejected(
+    api: httpx.AsyncClient, mario: Headers, docs: dict[str, str]
+):
+    chat = await new_chat(api, mario)
+    resp = await ask(api, mario, chat, "penne", date_from="2026-02-01", date_to="2026-01-01")
+    assert resp.status_code == 422
+
+
+async def test_facets_list_authors_and_tags_of_available_documents(
+    api: httpx.AsyncClient, mario: Headers, docs: dict[str, str]
+):
+    """I valori tra cui scegliere nei filtri della chat (FR-AI-003): solo documenti
+    disponibili, autori uguali a meno di maiuscole e spazi contati insieme."""
+    await _describe(api, mario, docs["listino"], document_author="Ufficio Acquisti", tags=["a"])
+    await _describe(
+        api, mario, docs["ferie"], document_author=" ufficio acquisti ", tags=["a", "b"]
+    )
+    pending = await upload(api, mario, "bozza.txt", b"Bozza non ancora indicizzata")
+    await _describe(api, mario, pending["id"], document_author="Bozzetti", tags=["c"])
+
+    resp = await api.get("/api/v1/documents/facets", headers=mario)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [(a["value"].lower(), a["count"]) for a in body["authors"]] == [("ufficio acquisti", 2)]
+    assert [(t["value"], t["count"]) for t in body["tags"]] == [("a", 2), ("b", 1)]
+
+
 async def test_unknown_filter_ids_rejected(
     api: httpx.AsyncClient, mario: Headers, docs: dict[str, str], db_session: AsyncSession
 ):

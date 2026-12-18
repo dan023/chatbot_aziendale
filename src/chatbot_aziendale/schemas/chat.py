@@ -1,12 +1,13 @@
 """Schemi di conversazioni e messaggi."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
 
 from chatbot_aziendale.models.chat import Conversation, Message, MessageRole, MessageStatus
+from chatbot_aziendale.models.document import FileType
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
@@ -94,12 +95,32 @@ class ConversationDetail(ConversationOut):
     messages: list[MessageOut]
 
 
+def _unique(values: list) -> list:
+    return list(dict.fromkeys(values))
+
+
+Author = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+Tag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
 class AskRequest(BaseModel):
-    """FR-AI-003: senza filtri la ricerca comprende tutti i documenti disponibili."""
+    """FR-AI-003: senza filtri la ricerca comprende tutti i documenti disponibili.
+    Filtri diversi si combinano in AND, i valori dello stesso filtro in OR."""
 
     content: Question
     document_ids: Ids = []
     category_ids: Ids = []
+    authors: Annotated[list[Author], Field(max_length=20), AfterValidator(_unique)] = []
+    tags: Annotated[list[Tag], Field(max_length=20), AfterValidator(_unique)] = []
+    file_types: Annotated[list[FileType], AfterValidator(_unique)] = []
+    date_from: date | None = Field(default=None, description="Data del documento, dal")
+    date_to: date | None = Field(default=None, description="Data del documento, fino al")
+
+    @model_validator(mode="after")
+    def _dates_in_order(self) -> AskRequest:
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("La data iniziale è successiva a quella finale")
+        return self
 
 
 class AskResponse(BaseModel):

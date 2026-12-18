@@ -167,6 +167,18 @@ class DocumentFilters(BaseModel):
     ] = None
 
 
+class FacetValue(BaseModel):
+    value: str
+    count: int = Field(description="Documenti disponibili con questo valore")
+
+
+class DocumentFacets(BaseModel):
+    """Valori presenti nei documenti disponibili, per i filtri della chat (FR-AI-003)."""
+
+    authors: list[FacetValue]
+    tags: list[FacetValue]
+
+
 class DocumentSummary(BaseModel):
     """Conteggi per le viste dell'elenco (FR-DOC-011)."""
 

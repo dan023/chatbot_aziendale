@@ -41,7 +41,16 @@ describe("ChatPage (FR-AI-*, FR-UI-003)", () => {
     expect(await screen.findByText(/Costa 10 €/)).toBeInTheDocument();
     const ask = calls.find((c) => c.method === "POST")!;
     expect(ask.url.searchParams.get("stream")).toBe("true");
-    expect(ask.body).toEqual({ content: "Quanto costa il widget?", document_ids: [], category_ids: [] });
+    expect(ask.body).toEqual({
+      content: "Quanto costa il widget?",
+      document_ids: [],
+      category_ids: [],
+      authors: [],
+      tags: [],
+      file_types: [],
+      date_from: null,
+      date_to: null,
+    });
 
     // riferimento [1] nel testo -> dialogo con estratto e link al documento
     await userEvent.click(screen.getByRole("button", { name: "1" }));
@@ -117,6 +126,54 @@ describe("ChatPage (FR-AI-*, FR-UI-003)", () => {
     await userEvent.type(await screen.findByLabelText(/Fai una domanda/), "Domanda{Enter}");
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ document_ids: ["d9"] });
+  });
+
+  it("autore, tag, formato e date: dall'URL alla domanda, descritti sotto il campo (FR-AI-003)", async () => {
+    const { calls } = mockApi({
+      ...base,
+      "GET /api/v1/documents/facets": {
+        authors: [{ value: "Ufficio Acquisti", count: 3 }],
+        tags: [{ value: "listino", count: 2 }],
+      },
+      "POST /api/v1/chats/ch1/messages": () =>
+        sseResponse([["user_message", userMsg], ["done", makeMessage({ id: "a1", content: "ok" })]]),
+    });
+    renderApp(<ChatPage />, {
+      route:
+        "/chat/ch1?author=Ufficio%20Acquisti&tag=listino&file_type=pdf&file_type=exe&date_from=2026-01-01",
+      path: "/chat/:id",
+    });
+
+    // pannello aperto, ambito descritto a parole, contatore dei filtri
+    expect(await screen.findByLabelText("Autore")).toBeInTheDocument();
+    expect(
+      screen.getByText(/documenti di Ufficio Acquisti, con tag listino, solo PDF, datati dal/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /4 filtri attivi/ })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/Fai una domanda/), "Domanda{Enter}");
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({
+      authors: ["Ufficio Acquisti"],
+      tags: ["listino"],
+      file_types: ["pdf"],
+      date_from: "2026-01-01",
+      date_to: null,
+    });
+  });
+
+  it("azzera filtri: la domanda torna a cercare in tutti i documenti", async () => {
+    const { calls } = mockApi({
+      ...base,
+      "POST /api/v1/chats/ch1/messages": () =>
+        sseResponse([["user_message", userMsg], ["done", makeMessage({ id: "a1", content: "ok" })]]),
+    });
+    renderApp(<ChatPage />, { route: "/chat/ch1?author=Rossi&tag=hr", path: "/chat/:id" });
+    await userEvent.click(await screen.findByRole("button", { name: "Azzera filtri" }));
+    expect(screen.getByText(/tutti i documenti disponibili/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Fai una domanda/), "Domanda{Enter}");
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ authors: [], tags: [] });
   });
 
   it("prima domanda senza conversazione: la crea e poi chiede", async () => {
