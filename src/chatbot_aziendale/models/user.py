@@ -10,7 +10,11 @@ from chatbot_aziendale.models.base import Base, TimestampMixin, UUIDPkMixin
 
 
 class Role(enum.StrEnum):
+    """FR-AUTH-004. `user` consulta (documenti, download, chat); `editor` in più carica
+    documenti e gestisce i propri; `admin` può tutto, comprese categorie e utenti."""
+
     USER = "user"
+    EDITOR = "editor"
     ADMIN = "admin"
 
 

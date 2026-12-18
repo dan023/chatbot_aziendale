@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from chatbot_aziendale.models import AuditLog
+from chatbot_aziendale.models.user import Role
 from tests.integration.conftest import CreateUser, Login
 from tests.integration.test_documents import upload
 
@@ -16,7 +17,7 @@ URL = "/api/v1/categories"
 
 @pytest.fixture
 async def auth(create_user: CreateUser, login: Login) -> dict[str, str]:
-    await create_user("mario")
+    await create_user("mario", role=Role.ADMIN)
     return await login("mario")
 
 

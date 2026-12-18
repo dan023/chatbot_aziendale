@@ -19,6 +19,7 @@ export const it = {
     goHome: "Torna alla chat",
     roleAdmin: "amministratore",
     roleUser: "utente",
+    roleEditor: "editor",
   },
   nav: {
     documents: "Documenti",
@@ -117,6 +118,7 @@ export const it = {
       "Informazioni utili a capire il documento: l'assistente le usa per trovarlo e per rispondere, e le cita tra le fonti.",
   },
   detail: {
+    readOnly: "Sola lettura: puoi modificare solo i documenti che hai caricato.",
     fileSection: "File",
     metaSection: "Metadati",
     originalName: "Nome originale",

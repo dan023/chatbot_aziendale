@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { CATEGORY, page } from "../test/fixtures";
-import { json, mockApi, renderApp, USER } from "../test/utils";
+import { json, mockApi, renderApp, ADMIN } from "../test/utils";
 import { CategoriesPage } from "./CategoriesPage";
 
 describe("CategoriesPage (FR-CAT-*)", () => {
   it("crea una categoria validando il nome obbligatorio", async () => {
     const { calls } = mockApi({
-      "GET /api/v1/auth/me": USER,
+      "GET /api/v1/auth/me": ADMIN,
       "GET /api/v1/categories": page([]),
       "POST /api/v1/categories": () => json(CATEGORY, 201),
     });
@@ -31,7 +31,7 @@ describe("CategoriesPage (FR-CAT-*)", () => {
 
   it("mostra nel dialogo il conflitto sul nome duplicato", async () => {
     mockApi({
-      "GET /api/v1/auth/me": USER,
+      "GET /api/v1/auth/me": ADMIN,
       "GET /api/v1/categories": page([CATEGORY]),
       "POST /api/v1/categories": () =>
         json({ error: { code: "conflict", message: "Esiste già una categoria con questo nome" } }, 409),
@@ -46,7 +46,7 @@ describe("CategoriesPage (FR-CAT-*)", () => {
   });
 
   it("collega ogni categoria all'elenco documenti filtrato (AC-004)", async () => {
-    mockApi({ "GET /api/v1/auth/me": USER, "GET /api/v1/categories": page([CATEGORY]) });
+    mockApi({ "GET /api/v1/auth/me": ADMIN, "GET /api/v1/categories": page([CATEGORY]) });
     renderApp(<CategoriesPage />);
     expect(await screen.findByRole("link", { name: "Commerciale" })).toHaveAttribute(
       "href",
@@ -56,7 +56,7 @@ describe("CategoriesPage (FR-CAT-*)", () => {
 
   it("mostra quanti documenti ha ogni categoria e lo dice prima di eliminarla (FR-CAT-004)", async () => {
     const { calls } = mockApi({
-      "GET /api/v1/auth/me": USER,
+      "GET /api/v1/auth/me": ADMIN,
       "GET /api/v1/categories": page([{ ...CATEGORY, document_count: 3 }]),
     });
     renderApp(<CategoriesPage />);

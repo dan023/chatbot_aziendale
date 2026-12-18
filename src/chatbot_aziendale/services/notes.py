@@ -10,6 +10,7 @@ from chatbot_aziendale.models.note import DocumentNote
 from chatbot_aziendale.models.user import Role, User
 from chatbot_aziendale.services import audit
 from chatbot_aziendale.services.documents import get_document
+from chatbot_aziendale.services.permissions import ensure_can_manage_document
 
 
 async def list_notes(
@@ -48,7 +49,8 @@ async def add_note(
     session: AsyncSession, document_id: uuid.UUID, text: str, *, actor: User
 ) -> DocumentNote:
     actor_id = actor.id
-    await get_document(session, document_id)
+    # Le note fanno parte del documento: le aggiunge chi può modificarlo (FR-AUTH-004)
+    ensure_can_manage_document(actor, await get_document(session, document_id))
     note = DocumentNote(document_id=document_id, author_id=actor_id, text=text)
     session.add(note)
     await session.flush()

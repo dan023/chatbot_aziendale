@@ -21,7 +21,6 @@ from chatbot_aziendale.config import Settings
 from chatbot_aziendale.core.errors import (
     AppError,
     ConflictError,
-    ForbiddenError,
     NotFoundError,
     PayloadTooLargeError,
     UnprocessableError,
@@ -29,7 +28,7 @@ from chatbot_aziendale.core.errors import (
 )
 from chatbot_aziendale.models.category import Category
 from chatbot_aziendale.models.document import Document, DocumentStatus, document_categories
-from chatbot_aziendale.models.user import Role, User
+from chatbot_aziendale.models.user import User
 from chatbot_aziendale.schemas.document import (
     DocumentFacets,
     DocumentFilters,
@@ -45,6 +44,7 @@ from chatbot_aziendale.services.file_validation import (
     safe_display_name,
     validate_file,
 )
+from chatbot_aziendale.services.permissions import ensure_can_manage_document
 from chatbot_aziendale.storage.local import LocalFileStorage
 
 logger = logging.getLogger(__name__)
@@ -286,6 +286,7 @@ async def update_metadata(
     """FR-META-003, FR-META-005, FR-META-006: senza nuovo caricamento."""
     actor_id = actor.id
     doc = await get_document(session, document_id)
+    ensure_can_manage_document(actor, doc)
     fields = data.model_dump(exclude_unset=True)
     if not fields:
         return doc
@@ -334,10 +335,6 @@ async def get_download(
     return Download(path=path, filename=doc.original_name, media_type=doc.mime_type)
 
 
-def _can_delete(doc: Document, user: User) -> bool:
-    return user.role is Role.ADMIN or doc.uploaded_by_id == user.id
-
-
 async def delete_document(
     session: AsyncSession, storage: LocalFileStorage, document_id: uuid.UUID, *, actor: User
 ) -> None:
@@ -348,8 +345,7 @@ async def delete_document(
     Il file su disco si rimuove dopo; un eventuale errore lascia solo un file orfano.
     """
     doc = await get_document(session, document_id)
-    if not _can_delete(doc, actor):
-        raise ForbiddenError("Solo chi ha caricato il documento o un amministratore può eliminarlo")
+    ensure_can_manage_document(actor, doc)
     key = doc.storage_key
     audit.record(
         session,
@@ -373,6 +369,7 @@ async def request_reindex(
     """FR-DOC-015: rimette il documento in coda per il worker."""
     actor_id = actor.id
     doc = await get_document(session, document_id)
+    ensure_can_manage_document(actor, doc)
     if doc.status is DocumentStatus.PROCESSING:
         raise ConflictError("Il documento è già in elaborazione", code="already_processing")
     if doc.status is DocumentStatus.UPLOADED:

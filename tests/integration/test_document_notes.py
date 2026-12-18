@@ -99,10 +99,12 @@ async def test_chat_answers_when_only_the_note_matches(
 
 
 async def test_note_search_respects_filters_and_status(
-    api: httpx.AsyncClient, mario: Headers, worker, db_session: AsyncSession
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers, worker, db_session: AsyncSession
 ):
     """FR-AI-003, FR-AI-006 valgono anche per le note."""
-    cat = (await api.post("/api/v1/categories", json={"name": "HR"}, headers=mario)).json()["id"]
+    cat = (await api.post("/api/v1/categories", json={"name": "HR"}, headers=admin_headers)).json()[
+        "id"
+    ]
     a = await upload(api, mario, "a.txt", b"Uno", ai_notes="trasferte", category_ids=[cat])
     b = await upload(api, mario, "b.txt", b"Due", ai_notes="trasferte")
     assert await search_chunks(db_session, "trasferte", limit=5) == []  # non ancora disponibili
@@ -128,7 +130,8 @@ async def _add(api: httpx.AsyncClient, headers: Headers, doc_id: str, text: str)
 
 @pytest.fixture
 async def anna(create_user: CreateUser, login: Login) -> Headers:
-    await create_user("anna")
+    """Amministratrice: aggiunge note anche ai documenti degli altri (FR-AUTH-004)."""
+    await create_user("anna", role=Role.ADMIN)
     return await login("anna")
 
 

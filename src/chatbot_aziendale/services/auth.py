@@ -116,6 +116,24 @@ async def create_user(session: AsyncSession, data: UserCreate, *, actor: User | 
     return user
 
 
+async def set_role(session: AsyncSession, user: User, role: Role, *, actor: User | None) -> User:
+    """Cambio di ruolo dalla riga di comando (FR-AUTH-004); i token già emessi decadono."""
+    if user.role is role:
+        return user
+    user.role = role
+    user.token_version += 1
+    audit.record(
+        session,
+        "user.update",
+        actor_id=actor.id if actor else None,
+        target_type="user",
+        target_id=user.id,
+        details={"role": role.value},
+    )
+    await session.commit()
+    return user
+
+
 async def list_users(session: AsyncSession, *, limit: int, offset: int) -> tuple[list[User], int]:
     total = await session.scalar(select(func.count()).select_from(User)) or 0
     rows = await session.scalars(select(User).order_by(User.username).limit(limit).offset(offset))

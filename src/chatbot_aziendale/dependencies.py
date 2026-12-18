@@ -77,6 +77,16 @@ def require_admin(user: CurrentUserDep) -> User:
 AdminDep = Annotated[User, Depends(require_admin)]
 
 
+def require_editor(user: CurrentUserDep) -> User:
+    """Editor o admin (FR-AUTH-004): chi ha il ruolo `user` può solo consultare."""
+    if user.role not in (Role.EDITOR, Role.ADMIN):
+        raise ForbiddenError("Operazione riservata a editor e amministratori")
+    return user
+
+
+EditorDep = Annotated[User, Depends(require_editor)]
+
+
 # --- Paginazione (FR-API-005) ---
 
 

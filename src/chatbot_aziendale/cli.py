@@ -1,6 +1,7 @@
 """Comandi amministrativi.
 
     uv run python -m chatbot_aziendale.cli create-admin --username admin
+    uv run python -m chatbot_aziendale.cli set-role --username mario --role editor
 
 La password viene chiesta in modo interattivo (mai come argomento: finirebbe nella history).
 """
@@ -41,11 +42,29 @@ async def _create_admin(username: str, password: str) -> int:
     return 0
 
 
+async def _set_role(username: str, role: Role) -> int:
+    db = Database(get_settings())
+    try:
+        async with db.sessionmaker() as session:
+            user = await auth_service.get_by_username(session, username)
+            if user is None:
+                print(f"Utente '{username}' non trovato", file=sys.stderr)
+                return 1
+            await auth_service.set_role(session, user, role, actor=None)
+    finally:
+        await db.dispose()
+    print(f"Ruolo di '{username}': {role.value}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chatbot_aziendale.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("create-admin", help="Crea un utente amministratore")
     create.add_argument("--username", required=True)
+    set_role = sub.add_parser("set-role", help="Cambia il ruolo di un utente (FR-AUTH-004)")
+    set_role.add_argument("--username", required=True)
+    set_role.add_argument("--role", required=True, choices=[r.value for r in Role])
     args = parser.parse_args(argv)
 
     if args.command == "create-admin":
@@ -54,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
             print("Le password non coincidono", file=sys.stderr)
             return 1
         return asyncio.run(_create_admin(args.username, password))
+    if args.command == "set-role":
+        return asyncio.run(_set_role(args.username, Role(args.role)))
     return 2
 
 

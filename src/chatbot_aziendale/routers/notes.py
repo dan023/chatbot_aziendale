@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, status
 
-from chatbot_aziendale.dependencies import CurrentUserDep, PaginationDep, SessionDep
+from chatbot_aziendale.dependencies import CurrentUserDep, EditorDep, PaginationDep, SessionDep
 from chatbot_aziendale.schemas.common import Page
 from chatbot_aziendale.schemas.note import NoteIn, NoteOut
 from chatbot_aziendale.services import notes as service
@@ -30,7 +30,7 @@ async def list_notes(
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def add_note(
-    document_id: uuid.UUID, body: NoteIn, session: SessionDep, user: CurrentUserDep
+    document_id: uuid.UUID, body: NoteIn, session: SessionDep, user: EditorDep
 ) -> NoteOut:
     """Aggiunge una nota firmata dall'utente corrente."""
     return NoteOut.from_model(await service.add_note(session, document_id, body.text, actor=user))
@@ -42,7 +42,7 @@ async def update_note(
     note_id: uuid.UUID,
     body: NoteIn,
     session: SessionDep,
-    user: CurrentUserDep,
+    user: EditorDep,
 ) -> NoteOut:
     """Corregge una nota. Consentito solo all'autore."""
     note = await service.update_note(session, document_id, note_id, body.text, actor=user)
@@ -51,7 +51,7 @@ async def update_note(
 
 @router.delete("/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_note(
-    document_id: uuid.UUID, note_id: uuid.UUID, session: SessionDep, user: CurrentUserDep
+    document_id: uuid.UUID, note_id: uuid.UUID, session: SessionDep, user: EditorDep
 ) -> None:
     """Elimina una nota. Consentito all'autore e agli amministratori."""
     await service.delete_note(session, document_id, note_id, actor=user)

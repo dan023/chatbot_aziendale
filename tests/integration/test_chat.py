@@ -43,9 +43,13 @@ async def worker(int_settings: Settings) -> AsyncIterator[IndexingWorker]:
 
 
 @pytest.fixture
-async def docs(api: httpx.AsyncClient, mario: Headers, worker: IndexingWorker) -> dict[str, str]:
+async def docs(
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers, worker: IndexingWorker
+) -> dict[str, str]:
     """Due documenti indicizzati e una categoria."""
-    pasta = (await api.post("/api/v1/categories", json={"name": "Pasta"}, headers=mario)).json()
+    pasta = (
+        await api.post("/api/v1/categories", json={"name": "Pasta"}, headers=admin_headers)
+    ).json()
     listino = await upload(
         api,
         mario,

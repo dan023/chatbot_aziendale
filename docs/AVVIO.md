@@ -125,6 +125,14 @@ uv run python -m chatbot_aziendale.cli create-admin --username admin
 
 La password viene chiesta a terminale (minimo 10 caratteri) e salvata solo come hash Argon2id. Gli altri utenti si creano poi dalle API (`POST /api/v1/users`, riservato agli admin).
 
+I ruoli sono tre: `user` consulta soltanto (documenti, download, chat), `editor` carica documenti e modifica solo i propri, `admin` può tutto, comprese categorie e utenti. Un nuovo utente è `user`; per cambiargli ruolo:
+
+```bash
+uv run python -m chatbot_aziendale.cli set-role --username mario --role editor
+```
+
+Dopo il cambio l'utente deve rifare il login.
+
 ---
 
 ## 7. Avviare API, worker e frontend

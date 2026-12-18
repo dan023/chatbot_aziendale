@@ -83,7 +83,7 @@ async def test_login_updates_last_login_and_audits(
 async def test_me_returns_current_user(
     api: httpx.AsyncClient, create_user: CreateUser, login: Login
 ):
-    await create_user("mario")
+    await create_user("mario", role=Role.USER)
     resp = await api.get("/api/v1/auth/me", headers=await login("mario"))
     assert resp.status_code == 200
     body = resp.json()

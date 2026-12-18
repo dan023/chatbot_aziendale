@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from chatbot_aziendale.config import get_settings
 from chatbot_aziendale.dependencies import (
     CurrentUserDep,
+    EditorDep,
     PaginationDep,
     SessionDep,
     SettingsDep,
@@ -52,7 +53,7 @@ async def upload_document(
     session: SessionDep,
     storage: StorageDep,
     settings: SettingsDep,
-    user: CurrentUserDep,
+    user: EditorDep,
     allow_duplicate: Annotated[
         bool, Query(description="Carica anche se esiste già un documento identico")
     ] = False,
@@ -124,7 +125,7 @@ async def update_document_metadata(
     document_id: uuid.UUID,
     body: DocumentMetadataUpdate,
     session: SessionDep,
-    user: CurrentUserDep,
+    user: EditorDep,
 ) -> DocumentOut:
     """Aggiorna i metadati modificabili. I campi assenti restano invariati."""
     doc = await service.update_metadata(session, document_id, body, actor=user)
@@ -133,7 +134,7 @@ async def update_document_metadata(
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_document(
-    document_id: uuid.UUID, session: SessionDep, storage: StorageDep, user: CurrentUserDep
+    document_id: uuid.UUID, session: SessionDep, storage: StorageDep, user: EditorDep
 ) -> None:
     """Elimina documento, file e contenuto indicizzato. Consentito a chi l'ha caricato
     e agli amministratori."""
@@ -162,7 +163,7 @@ async def download_document(
 
 @router.post("/{document_id}/reindex", status_code=status.HTTP_202_ACCEPTED)
 async def reindex_document(
-    document_id: uuid.UUID, session: SessionDep, user: CurrentUserDep
+    document_id: uuid.UUID, session: SessionDep, user: EditorDep
 ) -> DocumentOut:
     """Rimette in coda l'indicizzazione (tipicamente dopo un errore)."""
     doc = await service.request_reindex(session, document_id, actor=user)

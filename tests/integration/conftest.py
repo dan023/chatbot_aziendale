@@ -117,7 +117,11 @@ CreateUser = Callable[..., Awaitable[User]]
 @pytest.fixture
 def create_user(db_session: AsyncSession) -> CreateUser:
     async def _create(
-        username: str = "mario", role: Role = Role.USER, password: str = PASSWORD
+        # editor di default: la maggior parte dei test carica documenti; i limiti del
+        # ruolo `user` (sola lettura) sono verificati in test_roles.py
+        username: str = "mario",
+        role: Role = Role.EDITOR,
+        password: str = PASSWORD,
     ) -> User:
         data = UserCreate(username=username, password=password, role=role)
         return await auth_service.create_user(db_session, data, actor=None)
@@ -140,3 +144,10 @@ def login(api: httpx.AsyncClient) -> Login:
         return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
     return _login
+
+
+@pytest.fixture
+async def admin_headers(create_user: CreateUser, login: Login) -> dict[str, str]:
+    """Un amministratore: le categorie le gestisce solo lui (FR-AUTH-004)."""
+    await create_user("amministratore", role=Role.ADMIN)
+    return await login("amministratore")

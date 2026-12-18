@@ -14,7 +14,7 @@ import { Link, useSearchParams } from "react-router";
 import * as api from "../api/endpoints";
 import type { DocumentFilters, DocumentItem, DocumentStatus, FileType } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { canManageDocument } from "../auth/permissions";
+import { canEditContent, canManageDocument } from "../auth/permissions";
 import { ErrorState } from "../components/ErrorState";
 import { DocumentViews } from "../components/DocumentViews";
 import { FileTypeIcon } from "../components/FileTypeIcon";
@@ -178,9 +178,11 @@ export function DocumentsPage() {
     <div className="empty-state">
       <i className="pi pi-inbox" aria-hidden="true" />
       <p>{t("documents.empty")}</p>
-      <Link to="/upload">
-        <Button label={t("documents.uploadFirst")} icon="pi pi-upload" />
-      </Link>
+      {canEditContent(user) && (
+        <Link to="/upload">
+          <Button label={t("documents.uploadFirst")} icon="pi pi-upload" />
+        </Link>
+      )}
     </div>
   );
 
