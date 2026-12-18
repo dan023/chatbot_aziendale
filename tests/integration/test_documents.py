@@ -94,9 +94,11 @@ async def test_upload_each_supported_format(api: httpx.AsyncClient, mario: Heade
     assert doc["uploaded_by"]["username"] == "mario"
 
 
-async def test_upload_with_initial_metadata(api: httpx.AsyncClient, mario: Headers):
-    cat_a = await _category(api, mario, "Contratti")
-    cat_b = await _category(api, mario, "Fornitori")
+async def test_upload_with_initial_metadata(
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers
+):
+    cat_a = await _category(api, admin_headers, "Contratti")
+    cat_b = await _category(api, admin_headers, "Fornitori")
     doc = await upload(
         api,
         mario,
@@ -184,8 +186,10 @@ async def test_duplicate_detected_then_allowed_explicitly(api: httpx.AsyncClient
 # --- Elenco, ricerca e filtri (FR-DOC-010, FR-DOC-011, AC-004) ---
 
 
-async def test_list_search_filter_and_paginate(api: httpx.AsyncClient, mario: Headers):
-    contratti = await _category(api, mario, "Contratti")
+async def test_list_search_filter_and_paginate(
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers
+):
+    contratti = await _category(api, admin_headers, "Contratti")
     await upload(api, mario, "contratto-acme.pdf", category_ids=[contratti], tags=["acme"])
     await upload(api, mario, "listino.xlsx", title="Prezzi ACME")
     await upload(api, mario, "note.txt", category_ids=[contratti])
@@ -230,8 +234,10 @@ async def test_detail_contains_mandatory_metadata(api: httpx.AsyncClient, mario:
     assert detail["metadata"]["categories"] == []
 
 
-async def test_update_metadata(api: httpx.AsyncClient, mario: Headers, giulia: Headers):
-    cat = await _category(api, mario, "Contratti")
+async def test_update_metadata(
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers, giulia: Headers
+):
+    cat = await _category(api, admin_headers, "Contratti")
     doc = await upload(api, mario, title="Vecchio", tags=["a"])
     url = f"{URL}/{doc['id']}"
 
@@ -243,14 +249,14 @@ async def test_update_metadata(api: httpx.AsyncClient, mario: Headers, giulia: H
             "tags": ["b", "c"],
             "category_ids": [cat],
         },
-        headers=giulia,
+        headers=admin_headers,
     )
     assert resp.status_code == 200
     body = resp.json()
     assert body["metadata"]["title"] == "Nuovo titolo"
     assert body["metadata"]["tags"] == ["b", "c"]
     assert [c["name"] for c in body["metadata"]["categories"]] == ["Contratti"]
-    assert body["metadata_updated_by"]["username"] == "giulia"  # FR-META-006
+    assert body["metadata_updated_by"]["username"] == "amministratore"  # FR-META-006
     assert body["metadata_updated_at"]
     assert body["file"] == doc["file"]  # i dati calcolati non cambiano
 
@@ -297,10 +303,12 @@ async def test_invalid_metadata_rejected(api: httpx.AsyncClient, mario: Headers,
 # --- Categorie e documenti (FR-CAT-003/004/005) ---
 
 
-async def test_deleting_category_keeps_documents(api: httpx.AsyncClient, mario: Headers):
-    cat = await _category(api, mario, "Contratti")
+async def test_deleting_category_keeps_documents(
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers
+):
+    cat = await _category(api, admin_headers, "Contratti")
     doc = await upload(api, mario, category_ids=[cat])
-    assert (await api.delete(f"/api/v1/categories/{cat}", headers=mario)).status_code == 204
+    assert (await api.delete(f"/api/v1/categories/{cat}", headers=admin_headers)).status_code == 204
     detail = await api.get(f"{URL}/{doc['id']}", headers=mario)
     assert detail.status_code == 200
     assert detail.json()["metadata"]["categories"] == []

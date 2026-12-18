@@ -59,6 +59,7 @@ export function DocumentDetailPage() {
   if (doc.error !== null && !current) return <ErrorState error={doc.error} onRetry={doc.reload} />;
   if (!current) return null;
 
+  const editable = canManageDocument(user, current);
   const form = edits ?? toInput(current);
   const saved = JSON.stringify(toInput(current));
   // un tag scritto ma non confermato con Invio è già una modifica
@@ -204,36 +205,41 @@ export function DocumentDetailPage() {
               value={form}
               categories={categories.data ?? []}
               categoriesLoading={categories.loading}
-              disabled={saving}
+              disabled={saving || !editable}
               onChange={setEdits}
               onPendingTagChange={setPendingTag}
             />
             <div className="form-actions">
+              {!editable && <span className="form-meta muted small">{t("detail.readOnly")}</span>}
               {current.metadata_updated_by && (
                 <span className="form-meta muted small">
                   {t("detail.updatedBy")} {current.metadata_updated_by.username},{" "}
                   {formatWhen(current.metadata_updated_at)}
                 </span>
               )}
-              <Button
-                label={t("app.cancel")}
-                text
-                disabled={!dirty || saving}
-                onClick={reset}
-              />
-              <Button
-                label={t("app.save")}
-                icon="pi pi-save"
-                loading={saving}
-                disabled={!dirty}
-                onClick={save}
-              />
+              {editable && (
+                <>
+                  <Button
+                    label={t("app.cancel")}
+                    text
+                    disabled={!dirty || saving}
+                    onClick={reset}
+                  />
+                  <Button
+                    label={t("app.save")}
+                    icon="pi pi-save"
+                    loading={saving}
+                    disabled={!dirty}
+                    onClick={save}
+                  />
+                </>
+              )}
             </div>
           </Card>
         </div>
 
         <div className="detail-side">
-          <DocumentNotes documentId={current.id} />
+          <DocumentNotes documentId={current.id} canAdd={editable} />
           <Card title={t("detail.fileSection")}>
             <dl className="info-list">
               <dt>{t("detail.originalName")}</dt>

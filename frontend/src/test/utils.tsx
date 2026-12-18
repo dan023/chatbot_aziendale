@@ -13,7 +13,8 @@ import { ToastProvider } from "../components/ToastProvider";
 export const USER: User = {
   id: "u1",
   username: "mario",
-  role: "user",
+  // editor: carica documenti e gestisce i propri (quelli delle fixture sono suoi)
+  role: "editor",
   is_active: true,
   created_at: "2026-12-01T10:00:00Z",
   updated_at: "2026-12-01T10:00:00Z",
@@ -82,3 +83,6 @@ export function renderApp(
     </PrimeReactProvider>,
   );
 }
+
+export const ADMIN: User = { ...USER, id: "u9", username: "giulia", role: "admin" };
+export const READER: User = { ...USER, id: "u8", username: "lettore", role: "user" };

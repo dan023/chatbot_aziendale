@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from chatbot_aziendale.dependencies import CurrentUserDep, PaginationDep, SessionDep
+from chatbot_aziendale.dependencies import AdminDep, CurrentUserDep, PaginationDep, SessionDep
 from chatbot_aziendale.schemas.category import (
     CategoryCreate,
     CategoryFilters,
@@ -41,9 +41,7 @@ async def list_categories(
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-async def create_category(
-    body: CategoryCreate, session: SessionDep, user: CurrentUserDep
-) -> CategoryOut:
+async def create_category(body: CategoryCreate, session: SessionDep, user: AdminDep) -> CategoryOut:
     return CategoryOut.model_validate(await service.create_category(session, body, actor=user))
 
 
@@ -56,15 +54,13 @@ async def get_category(
 
 @router.patch("/{category_id}")
 async def update_category(
-    category_id: uuid.UUID, body: CategoryUpdate, session: SessionDep, user: CurrentUserDep
+    category_id: uuid.UUID, body: CategoryUpdate, session: SessionDep, user: AdminDep
 ) -> CategoryOut:
     category = await service.update_category(session, category_id, body, actor=user)
     return CategoryOut.model_validate(category)
 
 
 @router.delete("/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_category(
-    category_id: uuid.UUID, session: SessionDep, user: CurrentUserDep
-) -> None:
+async def delete_category(category_id: uuid.UUID, session: SessionDep, user: AdminDep) -> None:
     """Elimina la categoria senza eliminare i documenti associati."""
     await service.delete_category(session, category_id, actor=user)

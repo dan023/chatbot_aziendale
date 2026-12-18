@@ -1,5 +1,6 @@
 // Allineati agli schemi Pydantic del backend (/api/v1/openapi.json)
-export type Role = "user" | "admin";
+/** FR-AUTH-004: `user` consulta, `editor` gestisce i propri documenti, `admin` tutto. */
+export type Role = "user" | "editor" | "admin";
 export type DocumentStatus = "uploaded" | "processing" | "ready" | "error";
 export type FileType = "pdf" | "docx" | "xlsx" | "txt";
 export type MessageStatus = "complete" | "generating" | "no_sources" | "error";

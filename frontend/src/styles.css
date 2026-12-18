@@ -1986,3 +1986,27 @@ a {
 .note .form-actions {
   margin-top: 8px;
 }
+
+/* Admin che usa l'account di un altro utente: barra sempre visibile in cima al contenuto */
+.impersonation-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 auto 16px;
+  max-width: 1200px;
+  padding: 8px 12px 8px 16px;
+  border: 1px solid var(--text);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: 14px;
+}
+
+.impersonation-bar > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.impersonation-bar .p-button {
+  white-space: nowrap;
+}

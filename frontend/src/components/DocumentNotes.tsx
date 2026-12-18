@@ -19,7 +19,7 @@ import { useNotify } from "./ToastProvider";
 const PAGE_SIZE = 10;
 
 /** Note aggiuntive di un documento, ognuna con autore e data. */
-export function DocumentNotes({ documentId }: { documentId: string }) {
+export function DocumentNotes({ documentId, canAdd }: { documentId: string; canAdd: boolean }) {
   const { user } = useAuth();
   const notify = useNotify();
   const [first, setFirst] = useState(0);
@@ -81,26 +81,30 @@ export function DocumentNotes({ documentId }: { documentId: string }) {
   return (
     <Card title={total > 0 ? `${t("notes.title")} (${total})` : t("notes.title")}>
       <p className="hint notes-hint">{t("notes.hint")}</p>
-      <div className="field">
-        <label htmlFor="new-note">{t("notes.newLabel")}</label>
-        <InputTextarea
-          id="new-note"
-          value={draft}
-          rows={2}
-          autoResize
-          maxLength={LIMITS.notes}
-          placeholder={t("notes.placeholder")}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-      </div>
-      <div className="form-actions">
-        <Button
-          label={t("notes.add")}
-          icon="pi pi-plus"
-          disabled={!draft.trim() || busy}
-          onClick={add}
-        />
-      </div>
+      {canAdd && (
+        <>
+          <div className="field">
+            <label htmlFor="new-note">{t("notes.newLabel")}</label>
+            <InputTextarea
+              id="new-note"
+              value={draft}
+              rows={2}
+              autoResize
+              maxLength={LIMITS.notes}
+              placeholder={t("notes.placeholder")}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </div>
+          <div className="form-actions">
+            <Button
+              label={t("notes.add")}
+              icon="pi pi-plus"
+              disabled={!draft.trim() || busy}
+              onClick={add}
+            />
+          </div>
+        </>
+      )}
 
       {notes.error !== null && !notes.data ? (
         <ErrorState error={notes.error} onRetry={notes.reload} />

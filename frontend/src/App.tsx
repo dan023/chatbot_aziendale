@@ -2,10 +2,11 @@ import { ConfirmDialog } from "primereact/confirmdialog";
 import { Button } from "primereact/button";
 import { ProgressSpinner } from "primereact/progressspinner";
 import { lazy, Suspense } from "react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from "react-router";
 
-import { AuthProvider } from "./auth/AuthContext";
+import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { canEditContent } from "./auth/permissions";
 import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
 import { ToastProvider } from "./components/ToastProvider";
@@ -18,6 +19,7 @@ const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, n
 const DocumentsPage = page(() => import("./pages/DocumentsPage"), "DocumentsPage");
 const DocumentDetailPage = page(() => import("./pages/DocumentDetailPage"), "DocumentDetailPage");
 const UploadPage = page(() => import("./pages/UploadPage"), "UploadPage");
+const UsersPage = page(() => import("./pages/UsersPage"), "UsersPage");
 const CategoriesPage = page(() => import("./pages/CategoriesPage"), "CategoriesPage");
 const ChatPage = page(() => import("./pages/chat/ChatPage"), "ChatPage");
 
@@ -60,8 +62,9 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/chat" replace />} />
         <Route path="documents" element={<DocumentsPage />} />
         <Route path="documents/:id" element={<DocumentDetailRoute />} />
-        <Route path="upload" element={<UploadPage />} />
+        <Route path="upload" element={<EditorOnly><UploadPage /></EditorOnly>} />
         <Route path="categories" element={<CategoriesPage />} />
+        <Route path="users" element={<AdminOnly><UsersPage /></AdminOnly>} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="chat/:id" element={<ChatPage />} />
         <Route path="*" element={<NotFound />} />
@@ -81,4 +84,16 @@ export function App() {
       </AuthProvider>
     </ToastProvider>
   );
+}
+
+/** Il caricamento è per editor e amministratori (FR-AUTH-004): gli altri tornano ai documenti. */
+function EditorOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return canEditContent(user) ? children : <Navigate to="/documents" replace />;
+}
+
+/** Gestione utenti: solo amministratori. */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return user?.role === "admin" ? children : <Navigate to="/chat" replace />;
 }

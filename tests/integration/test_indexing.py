@@ -239,9 +239,15 @@ async def test_recent_processing_is_not_touched(
 
 
 @pytest.fixture
-async def corpus(api: httpx.AsyncClient, mario: Headers, worker: IndexingWorker) -> dict[str, str]:
-    pasta = (await api.post("/api/v1/categories", json={"name": "Pasta"}, headers=mario)).json()
-    ferie = (await api.post("/api/v1/categories", json={"name": "HR"}, headers=mario)).json()
+async def corpus(
+    api: httpx.AsyncClient, mario: Headers, admin_headers: Headers, worker: IndexingWorker
+) -> dict[str, str]:
+    pasta = (
+        await api.post("/api/v1/categories", json={"name": "Pasta"}, headers=admin_headers)
+    ).json()
+    ferie = (
+        await api.post("/api/v1/categories", json={"name": "HR"}, headers=admin_headers)
+    ).json()
     a = await upload(
         api,
         mario,

@@ -47,7 +47,12 @@ class InvalidTokenError(Exception):
 
 
 def create_access_token(
-    settings: Settings, *, user_id: uuid.UUID, role: str, token_version: int
+    settings: Settings,
+    *,
+    user_id: uuid.UUID,
+    role: str,
+    token_version: int,
+    impersonator_id: uuid.UUID | None = None,
 ) -> tuple[str, datetime]:
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=settings.jwt_expire_minutes)
@@ -59,6 +64,9 @@ def create_access_token(
         "exp": expires_at,
         "typ": "access",
     }
+    if impersonator_id is not None:
+        # chi è entrato con questo account al posto del titolare (solo per tracciabilità)
+        payload["imp"] = str(impersonator_id)
     token = jwt.encode(
         payload, settings.jwt_secret.get_secret_value(), algorithm=settings.jwt_algorithm
     )

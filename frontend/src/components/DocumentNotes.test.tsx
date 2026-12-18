@@ -21,7 +21,7 @@ const foreign = note({ id: "n2", text: "Nota di Anna", author: { id: "altro", us
 describe("DocumentNotes", () => {
   it("mostra autore e data; modifica ed elimina solo le proprie", async () => {
     mockApi({ "GET /api/v1/auth/me": USER, [`GET ${URL}`]: page([note(), foreign]) });
-    renderApp(<DocumentNotes documentId="d1" />);
+    renderApp(<DocumentNotes documentId="d1" canAdd />);
     const [mine, other] = await screen.findAllByRole("listitem");
     expect(within(mine!).getByText(USER.username)).toBeInTheDocument();
     expect(within(mine!).getByText(/15\/12\/26/)).toBeInTheDocument();
@@ -35,7 +35,7 @@ describe("DocumentNotes", () => {
       "GET /api/v1/auth/me": { ...USER, role: "admin" },
       [`GET ${URL}`]: page([foreign]),
     });
-    renderApp(<DocumentNotes documentId="d1" />);
+    renderApp(<DocumentNotes documentId="d1" canAdd />);
     expect(await screen.findByRole("button", { name: "Elimina" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Modifica" })).not.toBeInTheDocument();
   });
@@ -50,7 +50,7 @@ describe("DocumentNotes", () => {
         return json(note(), 201);
       },
     });
-    renderApp(<DocumentNotes documentId="d1" />);
+    renderApp(<DocumentNotes documentId="d1" canAdd />);
     expect(await screen.findByText("Nessuna nota aggiuntiva.")).toBeInTheDocument();
     const add = screen.getByRole("button", { name: "Aggiungi nota" });
     expect(add).toBeDisabled();
@@ -67,7 +67,7 @@ describe("DocumentNotes", () => {
       [`GET ${URL}`]: page([]),
       [`POST ${URL}`]: () => json({ error: { code: "x", message: "Errore interno" } }, 500),
     });
-    renderApp(<DocumentNotes documentId="d1" />);
+    renderApp(<DocumentNotes documentId="d1" canAdd />);
     await userEvent.type(await screen.findByLabelText("Nuova nota"), "Importante");
     await userEvent.click(screen.getByRole("button", { name: "Aggiungi nota" }));
     expect(await screen.findByText(/Errore interno/)).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe("DocumentNotes", () => {
       [`PATCH ${URL}/n1`]: note({ text: "Sconto del 15%" }),
       [`DELETE ${URL}/n1`]: () => json(null, 204),
     });
-    renderApp(<DocumentNotes documentId="d1" />);
+    renderApp(<DocumentNotes documentId="d1" canAdd />);
     await userEvent.click(await screen.findByRole("button", { name: "Modifica" }));
     const field = screen.getByLabelText("Testo della nota");
     await userEvent.clear(field);

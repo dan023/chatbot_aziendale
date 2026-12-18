@@ -184,16 +184,22 @@ Il testo delle note non finisce né nei log né nel registro di audit.
 
 ## Utenti, ruoli e sicurezza
 
-**Utenti e ruoli.** I ruoli sono `user` e `admin`. Il primo amministratore si crea con `python -m chatbot_aziendale.cli create-admin`; gli altri utenti li crea un amministratore da `/users`.
+**Utenti e ruoli** (FR-AUTH-004). I ruoli sono `user`, `editor` e `admin`. Il primo amministratore si crea con `python -m chatbot_aziendale.cli create-admin`; gli altri utenti li crea un amministratore da `/users`. Il ruolo si cambia con `PATCH /users/{id}` oppure con `python -m chatbot_aziendale.cli set-role --username <nome> --role editor`; il cambio invalida i token già emessi.
 
-| Azione | `user` | `admin` |
-| --- | --- | --- |
-| Caricare documenti, modificarne i metadati, fare domande | sì | sì |
-| Eliminare un documento | solo i propri | tutti |
-| Vedere `error_detail` di un errore di indicizzazione | no | sì |
-| Modificare il testo di una nota aggiuntiva | solo le proprie | solo le proprie |
-| Eliminare una nota aggiuntiva | solo le proprie | tutte |
-| Gestire gli utenti, leggere `/metrics` | no | sì |
+| Azione | `user` | `editor` | `admin` |
+| --- | --- | --- | --- |
+| Consultare documenti e categorie, scaricare, fare domande | sì | sì | sì |
+| Caricare documenti | no | sì | sì |
+| Modificare metadati, eliminare, reindicizzare, aggiungere note | no | solo i propri documenti | tutti |
+| Modificare il testo di una nota aggiuntiva | no | solo le proprie | solo le proprie |
+| Eliminare una nota aggiuntiva | no | solo le proprie | tutte |
+| Creare, modificare, eliminare categorie | no | no | sì |
+| Vedere `error_detail` di un errore di indicizzazione | no | no | sì |
+| Gestire gli utenti, leggere `/metrics` | no | no | sì |
+
+**Usare l'account di un altro utente.** `POST /users/{id}/impersonate` (solo admin) restituisce un token per l'utente indicato, con i suoi permessi. Non vale verso un altro admin (403) né verso un account disattivato (409). Ogni accesso è registrato nell'audit (`user.impersonate`) e il token porta l'id dell'admin nel claim `imp`. Il token dell'admin resta valido: il frontend lo conserva per il ritorno.
+
+Le regole stanno in `services/permissions.py` (dipendenze `EditorDep` e `AdminDep` nei router); il frontend ne ha una copia in `src/auth/permissions.ts` solo per nascondere le azioni non consentite.
 
 **Protezioni.**
 

@@ -10,6 +10,8 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import * as api from "../../api/endpoints";
+import { useAuth } from "../../auth/AuthContext";
+import { canEditContent } from "../../auth/permissions";
 import type {
   Category,
   ChatFilters,
@@ -92,6 +94,7 @@ function ChatStart({
   onLimitCategory: (id: string) => void;
 }) {
   const usable = (categories ?? []).filter((c) => (c.document_count ?? 1) > 0).slice(0, 6);
+  const canUpload = canEditContent(useAuth().user);
   return (
     <div className="chat-start">
       <div>
@@ -100,10 +103,12 @@ function ChatStart({
       </div>
       {documents && documents.length === 0 ? (
         <div>
-          <p>{t("chat.startEmpty")}</p>
-          <Link to="/upload" tabIndex={-1}>
-            <Button label={t("chat.startUpload")} icon="pi pi-upload" />
-          </Link>
+          <p>{t(canUpload ? "chat.startEmpty" : "chat.startEmptyReader")}</p>
+          {canUpload && (
+            <Link to="/upload" tabIndex={-1}>
+              <Button label={t("chat.startUpload")} icon="pi pi-upload" />
+            </Link>
+          )}
         </div>
       ) : (
         documents && (

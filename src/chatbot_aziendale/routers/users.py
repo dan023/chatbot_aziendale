@@ -4,8 +4,8 @@ import uuid
 
 from fastapi import APIRouter, status
 
-from chatbot_aziendale.dependencies import AdminDep, PaginationDep, SessionDep
-from chatbot_aziendale.schemas.auth import UserCreate, UserOut, UserUpdate
+from chatbot_aziendale.dependencies import AdminDep, PaginationDep, SessionDep, SettingsDep
+from chatbot_aziendale.schemas.auth import TokenResponse, UserCreate, UserOut, UserUpdate
 from chatbot_aziendale.schemas.common import Page
 from chatbot_aziendale.services import auth as auth_service
 
@@ -41,3 +41,12 @@ async def update_user(
     """Cambia ruolo, abilita/disabilita o reimposta la password. Invalida i token esistenti."""
     user = await auth_service.update_user(session, user_id, body, actor=admin)
     return UserOut.model_validate(user)
+
+
+@router.post("/{user_id}/impersonate")
+async def impersonate_user(
+    user_id: uuid.UUID, session: SessionDep, settings: SettingsDep, admin: AdminDep
+) -> TokenResponse:
+    """Token per usare l'app con l'account indicato (utente o editor). Il token dell'admin
+    resta valido: per tornare indietro il client lo riusa."""
+    return await auth_service.impersonate(session, settings, user_id, actor=admin)

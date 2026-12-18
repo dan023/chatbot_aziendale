@@ -19,6 +19,8 @@ import { ErrorState } from "../components/ErrorState";
 import { errorText, useNotify } from "../components/ToastProvider";
 import { useAsync, useDebounced } from "../hooks/useAsync";
 import { formatWhen, t } from "../i18n";
+import { useAuth } from "../auth/AuthContext";
+import { canManageCategories } from "../auth/permissions";
 
 interface Editing {
   id: string | null;
@@ -27,6 +29,8 @@ interface Editing {
 }
 
 export function CategoriesPage() {
+  // creare, rinominare ed eliminare categorie: solo amministratori (FR-AUTH-004)
+  const manage = canManageCategories(useAuth().user);
   const notify = useNotify();
   const [search, setSearch] = useState("");
   const q = useDebounced(search.trim(), 300);
@@ -112,7 +116,7 @@ export function CategoriesPage() {
           <h1>{t("categories.title")}</h1>
           <p className="subline">{t("categories.subtitle")}</p>
         </div>
-        <Button label={t("categories.new")} icon="pi pi-plus" onClick={() => open()} />
+        {manage && <Button label={t("categories.new")} icon="pi pi-plus" onClick={() => open()} />}
       </div>
       <div className="filters" role="search">
         <IconField iconPosition="left" className="filter-search">
@@ -181,6 +185,7 @@ export function CategoriesPage() {
             className="date-col"
             body={(c: Category) => <span className="num">{formatWhen(c.created_at)}</span>}
           />
+          {manage && (
           <Column
             header={<span className="sr-only">{t("documents.actions")}</span>}
             className="actions-col"
@@ -204,6 +209,7 @@ export function CategoriesPage() {
               </div>
             )}
           />
+          )}
         </DataTable>
       )}
 

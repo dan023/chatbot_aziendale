@@ -1,17 +1,32 @@
 import { Button } from "primereact/button";
 import { Sidebar } from "primereact/sidebar";
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
+import type { User } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { canEditContent } from "../auth/permissions";
 import { t, type MessageKey } from "../i18n";
 import { BrandMark } from "./BrandMark";
 
-const LINKS: { to: string; label: MessageKey; icon: string }[] = [
+const ROLE_LABELS = {
+  user: "app.roleUser",
+  editor: "app.roleEditor",
+  admin: "app.roleAdmin",
+} as const satisfies Record<User["role"], MessageKey>;
+
+const LINKS: {
+  to: string;
+  label: MessageKey;
+  icon: string;
+  editorOnly?: boolean;
+  adminOnly?: boolean;
+}[] = [
   { to: "/chat", label: "nav.chat", icon: "pi pi-comments" },
   { to: "/categories", label: "nav.categories", icon: "pi pi-tags" },
   { to: "/documents", label: "nav.documents", icon: "pi pi-file" },
-  { to: "/upload", label: "nav.upload", icon: "pi pi-upload" },
+  { to: "/upload", label: "nav.upload", icon: "pi pi-upload", editorOnly: true },
+  { to: "/users", label: "nav.users", icon: "pi pi-users", adminOnly: true },
 ];
 
 /** Nome della schermata per la barra del telefono: la voce di menu più specifica. */
@@ -33,9 +48,13 @@ function Brand() {
 }
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const { user } = useAuth();
   return (
     <nav className="nav" aria-label={t("nav.menu")}>
-      {LINKS.map((link) => (
+      {LINKS.filter(
+        (link) =>
+          (!link.editorOnly || canEditContent(user)) && (!link.adminOnly || user?.role === "admin"),
+      ).map((link) => (
         <NavLink
           key={link.to}
           to={link.to}
@@ -62,7 +81,7 @@ function UserRow() {
       <div className="user-text">
         <span className="user-name">{user.username}</span>
         <span className="user-role">
-          {t(user.role === "admin" ? "app.roleAdmin" : "app.roleUser")}
+          {t(ROLE_LABELS[user.role])}
         </span>
       </div>
       <Button
@@ -73,6 +92,31 @@ function UserRow() {
         aria-label={t("app.logout")}
         title={t("app.logout")}
         onClick={logout}
+      />
+    </div>
+  );
+}
+
+/** Un admin sta usando l'account di un altro utente: lo si vede sempre e si torna indietro. */
+function ImpersonationBar() {
+  const { user, impersonator, stopImpersonating } = useAuth();
+  const navigate = useNavigate();
+  if (!user || !impersonator) return null;
+  return (
+    <div className="impersonation-bar" role="status">
+      <i className="pi pi-user-edit" aria-hidden="true" />
+      <span>
+        {t("impersonation.banner", { user: user.username, role: t(ROLE_LABELS[user.role]) })}
+      </span>
+      <Button
+        label={t("impersonation.back", { admin: impersonator })}
+        icon="pi pi-arrow-left"
+        size="small"
+        severity="secondary"
+        onClick={async () => {
+          await stopImpersonating();
+          navigate("/users");
+        }}
       />
     </div>
   );
@@ -114,6 +158,7 @@ export function Layout() {
       </Sidebar>
 
       <main id="main" className="content">
+        <ImpersonationBar />
         <Outlet />
       </main>
     </div>

@@ -79,13 +79,14 @@ ecosystem.config.cjs # pm2
 - Ogni nuovo router si registra in `routers/__init__.py` su `api_router` (che ha già il prefisso `/api/v1`); prefisso e tag della risorsa si dichiarano sull'`APIRouter`.
 - Le risorse condivise (`db`, `llm`, `storage`) si creano nel lifespan di `create_app()` su `app.state` e si usano tramite le dipendenze `SessionDep`, `LLMDep`, `StorageDep`.
 - Ogni nuovo modello va importato in `models/__init__.py`, altrimenti Alembic non lo vede.
-- Endpoint protetti: `CurrentUserDep` (utente autenticato e attivo) o `AdminDep`. Solo `/health` e `/auth/login` sono pubblici.
+- Endpoint protetti: `CurrentUserDep` (utente autenticato e attivo), `EditorDep` (editor o admin) o `AdminDep`. Solo `/health` e `/auth/login` sono pubblici.
+- Ruoli (FR-AUTH-004): `user` sola lettura (documenti, download, chat); `editor` carica e gestisce (metadati, eliminazione, reindex, note) solo i propri documenti; `admin` tutto, comprese categorie e utenti. Regole in `services/permissions.py` (`ensure_can_manage_document`), copia per la UI in `frontend/src/auth/permissions.ts`. Cambio ruolo: `PATCH /users/{id}`, pagina Utenti o `cli set-role`. Un admin può usare l'account di un utente o editor (`POST /users/{id}/impersonate`, mai verso admin o account disattivati, audit `user.impersonate`, claim `imp` nel token); il frontend conserva il token dell'admin in `sessionStorage` (`chatbot.admin`) per tornare indietro e mostra `ImpersonationBar`. Nei test di integrazione `create_user` crea un editor per default; `admin_headers` è un amministratore.
 - Operazioni sensibili (login, upload, modifica, eliminazione, gestione utenti) → `services.audit.record(...)` prima del commit (FR-AUTH-005).
 - Argon2 e altro lavoro CPU-bound vanno eseguiti con `anyio.to_thread.run_sync`, mai direttamente nell'event loop.
 - Le password nei modelli Pydantic sono `SecretStr`; gli errori 422 non riportano mai l'input.
 - Documenti: il tipo si deduce dal contenuto (`services/file_validation.py`), mai dal Content-Type del client. Codici: 415 formato non ammesso, 413 troppo grande, 422 file danneggiato, 409 duplicato (`?allow_duplicate=true` per forzare).
 - `DocumentOut` separa `file` (calcolato, sola lettura) da `metadata` (modificabile); `error_detail` è valorizzato solo per gli admin.
-- Eliminazione documento: consentita a chi l'ha caricato e agli admin. La riga si elimina in un'unica transazione (associazioni e frammenti vanno in `ON DELETE CASCADE`), il file su disco subito dopo.
+- Eliminazione documento: consentita a chi l'ha caricato (se editor) e agli admin. La riga si elimina in un'unica transazione (associazioni e frammenti vanno in `ON DELETE CASCADE`), il file su disco subito dopo.
 - File di test generati al volo da `tests/samples.py` (niente binari nel repo).
 - Indicizzazione (`services/indexing.py`): presa in carico con `FOR UPDATE SKIP LOCKED`, estrazione in thread fuori transazione, scrittura dei frammenti solo se il documento è ancora `processing` con lo stesso `index_attempts` (altrimenti il risultato si scarta). I job bloccati in `processing` oltre `WORKER_STALE_AFTER_S` tornano in coda fino a `WORKER_MAX_ATTEMPTS`.
 - Gli estrattori ricevono file **senza estensione** (nome interno UUID): aprirli via file handle quando la libreria controlla l'estensione (es. openpyxl).
@@ -107,7 +108,7 @@ ecosystem.config.cjs # pm2
   - Nei test è disattivato (`rate_limit_enabled=False` nella fixture `settings`); `tests/integration/test_rate_limit.py` lo riattiva sovrascrivendo `int_settings`.
   - Il proxy Vite usa `xfwd: true`, così uvicorn riceve l'IP reale da `X-Forwarded-For`, di cui si fida solo da `127.0.0.1`.
 - Note per l'AI (FR-META-005): una principale (`documents.ai_notes`) e N aggiuntive con autore e data (`document_notes`, `services/notes.py`, `/documents/{id}/notes`).
-  - Aggiuntive: chiunque le aggiunge, il testo lo modifica solo l'autore (nemmeno un admin), le eliminano autore e admin.
+  - Aggiuntive: le aggiunge chi può gestire il documento (editor proprietario o admin), il testo lo modifica solo l'autore (nemmeno un admin), le eliminano autore e admin.
   - Indicizzate da colonne calcolate: niente worker né reindicizzazione. `search_chunks` le cerca insieme ai frammenti (`SearchHit.is_note`) con un limite separato (`MAX_NOTE_HITS`), così non tolgono posto al testo.
   - Se di un documento si trovano solo note, si aggiungono i suoi primi `LEADING_CHUNKS` frammenti. `load_notes` + `select_context` aggiungono le note dei documenti usati, entro 1/`NOTES_SHARE` del contesto: prima le principali di tutti, poi le più recenti.
   - Nel prompt vanno in **ordine cronologico**, la più recente per ultima. La data di scrittura sta in un attributo a parte (`scritta_il`): accanto a "nota" il modello la prendeva per l'inizio di validità.
@@ -120,7 +121,7 @@ ecosystem.config.cjs # pm2
 ### Convenzioni frontend
 
 - Componenti PrimeReact (DataTable, FileUpload, Dialog, ConfirmDialog, Toast...), layout responsive desktop/tablet.
-- Pagine: chat (pagina iniziale), categorie, documenti, upload, dettaglio/metadati, login (FR-UI-002).
+- Pagine: chat (pagina iniziale), categorie, documenti, upload, dettaglio/metadati, login (FR-UI-002), utenti (solo admin).
 - Ogni tabella e form gestisce stati di caricamento, vuoto, errore e validazione; le azioni distruttive chiedono conferma.
 - Testi in un file di traduzioni (italiano come lingua iniziale), niente stringhe hardcoded sparse.
 - Mai usare `dangerouslySetInnerHTML` per contenuti di documenti o risposte AI (regola ESLint `no-restricted-syntax`): le risposte sono testo, i riferimenti `[n]` diventano pulsanti tramite `splitCitations`.
@@ -147,6 +148,7 @@ cp .env.example .env
 docker compose up -d db
 uv run alembic upgrade head
 uv run python -m chatbot_aziendale.cli create-admin --username admin   # primo amministratore
+uv run python -m chatbot_aziendale.cli set-role --username mario --role editor
 
 # Sviluppo
 uv run fastapi dev                                   # API su :8000, docs su /api/v1/docs
@@ -199,7 +201,7 @@ Variabili principali in `.env`: `DATABASE_URL`, `TEST_DATABASE_URL`, `JWT_SECRET
 ## Roadmap di implementazione (un ramo ciascuno)
 
 1. ✅ `chore/project-setup` — dipendenze, config, docker-compose, Alembic, ruff, pytest, struttura cartelle, health check
-2. ✅ `feature/auth` — utenti, Argon2id, login JWT, ruoli, comando CLI per creare il primo admin
+2. ✅ `feature/auth` — utenti, Argon2id, login JWT, ruoli (user/editor/admin), comandi CLI create-admin e set-role
 3. ✅ `feature/categories`
 4. ✅ `feature/documents` — upload, validazione, storage, metadati, elenco/filtri, download, eliminazione, duplicati per hash
 5. ✅ `feature/indexing-worker` — estrazione, frammenti, indice full-text, reindex
