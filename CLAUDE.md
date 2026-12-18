@@ -25,7 +25,7 @@ Sistema di gestione documentale con chat AI (RAG) su modello locale Ollama.
 | Indice testuale | Full-text Postgres (`tsvector` + indice GIN, config `italian`) sulla tabella dei frammenti |
 | Estrazione | `pypdf` (PDF, per pagina), `python-docx` (DOCX, per sezione/heading), `openpyxl` (XLSX, celle non vuote di tutti i fogli), TXT con rilevamento encoding |
 | LLM | Ollama via API HTTP (`httpx`): `/api/tags` per l'health check e la disponibilità del modello, `/api/chat` con streaming |
-| Auth | JWT (`pyjwt`) + `pwdlib[argon2]`; ruoli `user` / `admin` |
+| Auth | JWT (`pyjwt`) + `pwdlib[argon2]`; ruoli `user` / `editor` / `admin` (FR-AUTH-004) |
 | Config | `pydantic-settings`, variabili da `.env` (mai committato; tenere aggiornato `.env.example`) |
 | Rate limiting | `limits` (il motore di slowapi) via dipendenze FastAPI: default per IP, login per IP, upload e chat per utente |
 | Metriche | `prometheus-client`, registro per istanza dell'app, `/api/v1/metrics` (admin o `METRICS_TOKEN`) |
